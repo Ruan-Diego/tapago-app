@@ -12,8 +12,10 @@ import {
   inventoryRepository,
   missionsRepository,
   shopRepository,
+  tasksRepository,
   timerRepository,
   type MissionsSnapshot,
+  type TasksSnapshot,
   type TimerSnapshot,
 } from '@tapago/data';
 import { useEffect } from 'react';
@@ -29,6 +31,8 @@ interface LedgerState {
   shopItems: ShopItem[] | null;
   inventory: InventoryItem[] | null;
   timer: TimerSnapshot | null;
+  /** As tarefas do dia em aberto, inclusive as atrasadas. */
+  tasks: TasksSnapshot | null;
   /** Agregados do maior período do Histórico e do anterior a ele. */
   dailies: Daily[] | null;
   /** Todos os agregados, lidos uma vez quando o Histórico ou o Perfil abre. */
@@ -43,6 +47,7 @@ const EMPTY: LedgerState = {
   shopItems: null,
   inventory: null,
   timer: null,
+  tasks: null,
   dailies: null,
   allDailies: null,
   missions: null,
@@ -99,11 +104,18 @@ export function useLedgerSubscription(uid: string | undefined, today: string) {
       fail,
     );
     const stopTimer = timerRepository.watch(uid, (timer) => useLedger.setState({ timer }), fail);
+    const stopTasks = tasksRepository.watchOpen(
+      uid,
+      (tasks) => useLedger.setState({ tasks }),
+      // Sem as tarefas o resto do app continua valendo: não vira erro na tela.
+      (error) => console.warn('Falha ao ler as tarefas do dia.', error),
+    );
     return () => {
       stopActivities();
       stopShop();
       stopInventory();
       stopTimer();
+      stopTasks();
       currentUid = null;
       clearUndo();
       useLedger.setState(EMPTY);

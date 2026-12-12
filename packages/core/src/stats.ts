@@ -1,8 +1,9 @@
-import { addDays, dayKey, dayRange, weekStart } from './days';
+import { addDays, dayRange, weekStart } from './days';
 import {
   DAILY_FIELDS,
   dailyDelta,
   emptyDaily,
+  entryDay,
   type Daily,
   type DailyTotals,
   type Entry,
@@ -16,7 +17,7 @@ export function dailiesFromEntries(entries: readonly Entry[], timeZone: string):
   for (const entry of entries) {
     const reversed = entry.reverses ? byId.get(entry.reverses) : undefined;
     // O estorno corrige o dia do lançamento desfeito, mesmo que seja feito depois da meia-noite.
-    const date = dayKey((reversed ?? entry).at, timeZone);
+    const date = entryDay(reversed ?? entry, timeZone);
     const daily = days.get(date) ?? emptyDaily(date);
     const delta = dailyDelta(entry, reversed);
     for (const field of DAILY_FIELDS) daily[field] += delta[field] ?? 0;

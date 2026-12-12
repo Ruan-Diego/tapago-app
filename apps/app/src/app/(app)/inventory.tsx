@@ -2,6 +2,7 @@ import { Appear, SIDEBAR_BREAKPOINT, colors, fonts, fontSizes, radii, spacing } 
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { InventoryRow } from '@/inventory/InventoryRow';
+import { RedeemedList } from '@/inventory/RedeemedList';
 import { TimerCard } from '@/inventory/TimerCard';
 import { startFromInventory } from '@/ledger/actions';
 import { useLedger } from '@/ledger/store';
@@ -12,6 +13,7 @@ import { useSession } from '@/session/store';
 
 export default function Inventory() {
   const wide = useWindowDimensions().width >= SIDEBAR_BREAKPOINT;
+  const uid = useSession((state) => state.user?.uid);
   const timeZone = useSession((state) => state.profile?.timezone) ?? deviceTimeZone();
   const timer = useLedger((state) => state.timer);
   const inventory = useLedger((state) => state.inventory);
@@ -68,6 +70,7 @@ export default function Inventory() {
           )}
         </View>
       </View>
+      <RedeemedList uid={uid} today={today} timeZone={timeZone} />
     </Screen>
   );
 }

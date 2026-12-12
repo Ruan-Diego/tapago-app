@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { formatDuration } from './duration';
-import { activityFormSchema, parseReais, reaisInput, shopItemFormSchema } from './forms';
+import {
+  activityFormSchema,
+  parseReais,
+  reaisInput,
+  shopItemFormSchema,
+  taskFormSchema,
+} from './forms';
 
 describe('parseReais (R1)', () => {
   it('converte para centavos', () => {
@@ -74,6 +80,32 @@ describe('formulários', () => {
     }
   });
 
+  it('pede um horário de lembrete para cada vez do dia (HAB-04)', () => {
+    const marked = {
+      ...input,
+      isHabit: true,
+      habitTarget: '2',
+      habitBonus: '50',
+      hasReminders: true,
+    };
+    const parse = (reminderTimes: string[]) =>
+      activityFormSchema.safeParse({ ...marked, reminderTimes });
+    // Sobra de uma meta maior é ignorada, e os horários saem em ordem.
+    expect(parse(['20h', '8:30', 'x']).data?.habit).toEqual({
+      target: 2,
+      bonus: 5000,
+      reminders: ['08:30', '20:00'],
+    });
+    expect(parse(['8h', '25:00']).error?.issues.map(({ path }) => path)).toEqual([
+      ['reminderTimes', 1],
+    ]);
+    expect(parse(['8h']).success).toBe(false);
+    expect(parse(['8h', '08:00']).success).toBe(false);
+    expect(
+      activityFormSchema.parse({ ...marked, hasReminders: false, reminderTimes: ['x'] }).habit,
+    ).toEqual({ target: 2, bonus: 5000 });
+  });
+
   it('mostra todos os erros de uma vez', () => {
     const result = activityFormSchema.safeParse({
       ...input,
@@ -115,6 +147,27 @@ describe('formulários', () => {
     ]) {
       expect(shopItemFormSchema.safeParse({ ...base, ...bad }).success).toBe(false);
     }
+  });
+
+  it('a recompensa avulsa não pede duração (R20)', () => {
+    const single = { kind: 'single' as const, name: 'Sair para jantar', value: '80' };
+    for (const minutes of ['', '0', '30']) {
+      expect(shopItemFormSchema.parse({ ...single, minutes })).toEqual({
+        ...single,
+        value: 8000,
+        minutes: 0,
+      });
+    }
+    expect(shopItemFormSchema.safeParse({ ...single, value: '', minutes: '' }).success).toBe(false);
+  });
+
+  it('valida a tarefa do dia', () => {
+    expect(taskFormSchema.parse({ name: ' Dentista ', value: '20', minutes: '60' })).toEqual({
+      name: 'Dentista',
+      value: 2000,
+      minutes: 60,
+    });
+    expect(taskFormSchema.safeParse({ name: 'x', value: '0', minutes: '60' }).success).toBe(false);
   });
 });
 

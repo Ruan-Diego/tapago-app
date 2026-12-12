@@ -14,6 +14,7 @@ const TYPE_LABELS: Record<Entry['type'], string> = {
   use: 'Uso',
   bonus: 'Bônus',
   reversal: 'Estorno',
+  penalty: 'Tarefa não feita',
 };
 
 const HEADER = [
@@ -54,12 +55,15 @@ function balanceEffect(entry: Entry): number {
     case 'bonus':
       return entry.value;
     case 'loss':
+    case 'penalty':
     case 'purchase':
       return -entry.value;
     case 'use':
       return 0;
     case 'reversal':
-      return entry.reversedType === 'loss' ? entry.value : -entry.value;
+      return entry.reversedType === 'loss' || entry.reversedType === 'penalty'
+        ? entry.value
+        : -entry.value;
   }
 }
 
@@ -74,6 +78,9 @@ function detail(entry: Entry): string {
   if (entry.type === 'reversal') {
     return `Desfaz ${TYPE_LABELS[entry.reversedType ?? 'earn'].toLowerCase()}`;
   }
+  if (entry.type === 'penalty') return entry.day ? `Não feita em ${entry.day}` : '';
+  if (entry.type === 'earn' && entry.task) return 'Tarefa do dia';
+  if (entry.type === 'purchase' && entry.redeemedAt) return 'Recompensa avulsa';
   if (entry.type === 'earn' && entry.level && entry.level > 1) {
     return `Sequência: dia ${entry.level}`;
   }

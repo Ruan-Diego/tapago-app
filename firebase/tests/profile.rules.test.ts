@@ -126,6 +126,14 @@ describe('perfil (PROF-01, PROF-02)', () => {
     await assertSucceeds(update({ weeklyGoal: 100 }));
   });
 
+  it('aceita a hora em que o dia começa, de 0 a 12 (R19)', async () => {
+    await assertSucceeds(update({ dayStartHour: 0 }));
+    await assertSucceeds(update({ dayStartHour: LIMITS.dayStartMax }));
+    await assertFails(update({ dayStartHour: LIMITS.dayStartMax + 1 }));
+    await assertFails(update({ dayStartHour: -1 }));
+    await assertFails(update({ dayStartHour: 2.5 }));
+  });
+
   it('recusa campos fora da faixa', async () => {
     await assertFails(update({ name: 'x'.repeat(61) }));
     await assertFails(update({ bio: 'x'.repeat(141) }));

@@ -1,6 +1,6 @@
 /** Cálculos dos blocos do Histórico completo (HIST-01, HIST-03 a HIST-07). */
-import { addDays, dayKey, dayRange, weekStart } from './days';
-import type { Daily, DailyTotals, Entry } from './ledger';
+import { addDays, dayRange, weekStart } from './days';
+import { entryDay, type Daily, type DailyTotals, type Entry } from './ledger';
 import { sumDailies } from './stats';
 
 /** Filtro de período, em dias (HIST-01). */
@@ -188,12 +188,14 @@ export function rankings(
   };
 
   for (const entry of entries) {
-    if (entry.type !== 'earn' && entry.type !== 'use' && entry.type !== 'loss') continue;
+    // A tarefa não feita também é dinheiro perdido.
+    const type = entry.type === 'penalty' ? 'loss' : entry.type;
+    if (type !== 'earn' && type !== 'use' && type !== 'loss') continue;
     if (reversed.has(entry.id) || entry.id === openUseEntryId) continue;
-    const day = dayKey(entry.at, timeZone);
+    const day = entryDay(entry, timeZone);
     if (day < from || day > today) continue;
 
-    const group = groups[entry.type];
+    const group = groups[type];
     const row = group.get(entry.refId) ?? {
       refId: entry.refId,
       name: entry.name,

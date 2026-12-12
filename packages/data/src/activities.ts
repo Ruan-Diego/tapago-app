@@ -88,6 +88,6 @@ export const activitiesRepository = {
 
   /** Zerar o custo de uma negativa (SEQ-04). */
   resetPenalty(uid: string, id: string): Promise<void> {
-    return backend.commit([resetPenaltyOp(uid, id)]);
+    return backend.commit([resetPenaltyOp(uid, id, new Date())]);
   },
 };

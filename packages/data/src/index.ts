@@ -7,6 +7,7 @@ export { inventoryRepository } from './inventory';
 export { missionsRepository, type MissionsSnapshot } from './missions';
 export { profileRepository, watchProfile, type OnboardingChoices } from './profile';
 export { shopRepository, type Purchase } from './shop';
+export { tasksRepository, type TasksSnapshot } from './tasks';
 export { timerRepository, type TimerSnapshot } from './timer';
 export type { AuthUser, Unsubscribe } from './types';
 export type { ActionContext, ProfilePatch } from './writes';

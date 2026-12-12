@@ -68,8 +68,8 @@ export const timerRepository = {
   },
 
   /** Encerrar antes ou no fim: registra os minutos usados, sem reembolso (R6). */
-  finish({ uid, at, timeZone }: ActionContext, session: Session): Promise<void> {
-    return backend.commit(finishSessionOps(uid, session, usedMinutes(session, at), timeZone));
+  finish(context: ActionContext, session: Session): Promise<void> {
+    return backend.commit(finishSessionOps(context, session, usedMinutes(session, context.at)));
   },
 
   /**

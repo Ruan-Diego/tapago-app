@@ -321,7 +321,7 @@ export default function Onboarding() {
             ) : null}
             <Button
               label={primaryLabel}
-              variant={welcome ? 'accent' : 'primary'}
+              variant="accent"
               disabled={!canContinue}
               loading={asking}
               onPress={

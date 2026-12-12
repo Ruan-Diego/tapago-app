@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 export interface CustomPreset {
+  /** Só vale na lista de atividades. */
   kind: ActivityKind;
   name: string;
   value: number;
@@ -57,7 +58,7 @@ export function AddPreset({ withKind, taken, onAdd }: AddPresetProps) {
       setError('Já está na lista.');
       return;
     }
-    onAdd({ kind, ...parsed.data });
+    onAdd({ ...parsed.data, kind });
     setName('');
     setValue('');
     setError(null);
@@ -103,7 +104,13 @@ export function AddPreset({ withKind, taken, onAdd }: AddPresetProps) {
           style={styles.action}
           onPress={() => setOpen(false)}
         />
-        <Button label="Adicionar" style={styles.action} onPress={add} />
+        <Button
+          label="Adicionar"
+          variant="accent"
+          disabled={name.trim() === '' || value.trim() === ''}
+          style={styles.action}
+          onPress={add}
+        />
       </View>
     </Card>
   );

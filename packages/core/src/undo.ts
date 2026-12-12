@@ -1,7 +1,8 @@
 /** Desfazer um registro (R8): o que estornar e o que voltar atrás. */
-import { dayKey } from './days';
+import { addDays, daysBetween } from './days';
 import { habitBonusId } from './habits';
 import {
+  entryDay,
   habitBonusEntry,
   missionBonusEntry,
   type Activity,
@@ -12,16 +13,14 @@ import {
 } from './ledger';
 import { missionBonusId } from './missions';
 
-/** Por quanto tempo um registro pode ser desfeito (ACT-05). */
+/** Por quanto tempo o aviso do registro oferece o desfazer (ACT-05). Depois, só pelo Histórico. */
 export const UNDO_WINDOW_MS = 10_000;
 
-/** O que o app guarda de um registro enquanto ele pode ser desfeito. */
+/** O registro a desfazer. */
 export interface Registration {
   /** O lançamento `earn` ou `loss` criado. */
   entry: Entry;
-  /** A sequência da positiva antes do registro; ausente se não havia. */
-  previousStreak?: Streak;
-  /** Os bônus pagos junto com ele. */
+  /** Os bônus já conhecidos do dia dele: os pagos junto, ou os lidos do livro-caixa. */
   bonuses: Entry[];
 }
 
@@ -45,27 +44,40 @@ export interface UndoPlan {
 }
 
 /**
- * O que desfazer junto com o registro. A sequência volta quando o dia fica sem registro; a
- * escalada volta um passo, a não ser que o custo tenha sido zerado depois; os bônus de hábito e
+ * A sequência quando o dia `date` fica sem registro: `null` se ela acaba, `undefined` se o dia não
+ * faz parte dela. No meio da sequência, sobram os dias que vieram depois; o que eles já pagaram
+ * não muda.
+ */
+export function streakWithout(streak: Streak, date: string): Streak | null | undefined {
+  const after = daysBetween(date, streak.lastDay);
+  if (after < 0 || after >= streak.days) return undefined;
+  if (after > 0) return { days: after, lastDay: streak.lastDay };
+  return streak.days > 1 ? { days: streak.days - 1, lastDay: addDays(date, -1) } : null;
+}
+
+/**
+ * O que desfazer junto com o registro, na hora ou dias depois. A sequência é refeita quando o dia
+ * fica sem registro; a escalada volta um passo, a não ser que o custo tenha sido zerado depois; os bônus de hábito e
  * de missão são estornados quando a condição deixa de valer.
  */
 export function undoPlan(
-  { entry, previousStreak, bonuses }: Registration,
+  { entry, bonuses }: Registration,
   { activity, daily, mission, timeZone }: UndoState,
 ): UndoPlan {
-  const date = dayKey(entry.at, timeZone);
+  const date = entryDay(entry, timeZone);
   const remaining = Math.max(0, (daily?.counts[entry.refId] ?? 1) - 1);
   const plan: UndoPlan = { revertPenalty: false, bonuses: [] };
 
   if (entry.type === 'loss') {
-    // Zerado depois do registro, a contagem já está abaixo do nível dele.
-    plan.revertPenalty = activity.penaltyCount >= (entry.level ?? 1);
+    // Zerado depois do registro, a contagem atual é de outro ciclo. Nos zeramentos antigos, sem
+    // data, o sinal é a contagem estar abaixo do nível do registro.
+    const { penaltyCount, penaltyResetAt } = activity;
+    const resetAfter = penaltyResetAt !== undefined && penaltyResetAt >= entry.at;
+    plan.revertPenalty = !resetAfter && penaltyCount >= (entry.level ?? 1);
     return plan;
   }
 
-  if (remaining === 0 && activity.streak?.lastDay === date) {
-    plan.streak = previousStreak ?? null;
-  }
+  if (remaining === 0 && activity.streak) plan.streak = streakWithout(activity.streak, date);
 
   const habitBonus = habitBonusToUndo();
   if (habitBonus) plan.bonuses.push(habitBonus);

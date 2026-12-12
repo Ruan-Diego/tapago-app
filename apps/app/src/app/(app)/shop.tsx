@@ -1,10 +1,18 @@
-import { activeInOrder, formatMoney, type ShopItem } from '@tapago/core';
-import { Appear, PillButton, SIDEBAR_BREAKPOINT, colors, fonts, fontSizes } from '@tapago/ui';
+import { activeInOrder, formatMoney, type ShopItem, type ShopItemKind } from '@tapago/core';
+import {
+  Appear,
+  PillButton,
+  SIDEBAR_BREAKPOINT,
+  colors,
+  fonts,
+  fontSizes,
+  spacing,
+} from '@tapago/ui';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { buyItem } from '@/ledger/actions';
+import { buyItem, redeemItem } from '@/ledger/actions';
 import { useLedger } from '@/ledger/store';
 import { Screen } from '@/navigation/Screen';
 import { PageHeading } from '@/navigation/PageHeading';
@@ -12,16 +20,34 @@ import { useSession } from '@/session/store';
 import { PurchaseSheet } from '@/shop/PurchaseSheet';
 import { ReceiptModal } from '@/shop/ReceiptModal';
 import type { Receipt } from '@/shop/receipt';
+import { RedeemSheet } from '@/shop/RedeemSheet';
 import { ShopCard } from '@/shop/ShopCard';
 import { ShopItemSheet } from '@/shop/ShopItemSheet';
+
+/** As duas seções da loja (SHOP-05). */
+const SECTIONS: { kind: ShopItemKind; title: string; add: string; empty: string }[] = [
+  {
+    kind: 'timed',
+    title: 'Lazer à venda',
+    add: 'Novo lazer',
+    empty: 'Nenhum lazer à venda. Em “+ Novo”, coloque o seu com preço e duração.',
+  },
+  {
+    kind: 'single',
+    title: 'Resgate de recompensas',
+    add: 'Nova recompensa',
+    empty:
+      'Recompensas sem tempo, como um tênis novo ou dormir até mais tarde. Em “+ Novo”, coloque a primeira.',
+  },
+];
 
 export default function Shop() {
   const wide = useWindowDimensions().width >= SIDEBAR_BREAKPOINT;
   const uid = useSession((state) => state.user?.uid);
   const balance = useSession((state) => state.profile?.balance);
   const shopItems = useLedger((state) => state.shopItems);
-  /** `'new'` ao criar; o item ao editar. */
-  const [editing, setEditing] = useState<ShopItem | 'new' | null>(null);
+  /** O tipo ao criar; o item ao editar. */
+  const [editing, setEditing] = useState<ShopItem | ShopItemKind | null>(null);
   const items = activeInOrder(shopItems ?? []);
   const [buying, setBuying] = useState<ShopItem | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -31,43 +57,62 @@ export default function Shop() {
       <PageHeading eyebrow="Loja" title={'Gaste o que\nvocê ganhou.'}>
         {balance === undefined
           ? 'Compre o seu lazer com o saldo.'
-          : `Você tem ${formatMoney(balance)}. Ao comprar, escolha usar agora ou guardar.`}
+          : `Você tem ${formatMoney(balance)}. O lazer você usa agora ou guarda.`}
       </PageHeading>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>
-          Lazer à venda
-        </Text>
-        <PillButton label="+ Novo" onPress={() => setEditing('new')} />
-      </View>
-      {shopItems === null ? (
-        <Text style={styles.hint}>Carregando…</Text>
-      ) : items.length === 0 ? (
-        <Text style={styles.hint}>
-          A loja está vazia. Em “+ Novo”, coloque o seu lazer com preço e duração.
-        </Text>
-      ) : (
-        <View style={styles.grid}>
-          {items.map((item) => (
-            <Appear key={item.id} style={wide ? styles.cellWide : styles.cell}>
-              <ShopCard
-                item={item}
-                balance={balance}
-                onBuy={setBuying}
-                onEdit={setEditing}
-                style={styles.fill}
+      {SECTIONS.map((section) => {
+        const shown = items.filter((item) => item.kind === section.kind);
+        return (
+          <View key={section.kind} style={styles.section}>
+            <View style={styles.header}>
+              <Text accessibilityRole="header" style={styles.title}>
+                {section.title}
+              </Text>
+              <PillButton
+                label="+ Novo"
+                accessibilityLabel={section.add}
+                onPress={() => setEditing(section.kind)}
               />
-            </Appear>
-          ))}
-        </View>
-      )}
+            </View>
+            {shopItems === null ? (
+              <Text style={styles.hint}>Carregando…</Text>
+            ) : shown.length === 0 ? (
+              <Text style={styles.hint}>{section.empty}</Text>
+            ) : (
+              <View style={styles.grid}>
+                {shown.map((item) => (
+                  <Appear key={item.id} style={wide ? styles.cellWide : styles.cell}>
+                    <ShopCard
+                      item={item}
+                      balance={balance}
+                      onBuy={setBuying}
+                      onEdit={setEditing}
+                      style={styles.fill}
+                    />
+                  </Appear>
+                ))}
+              </View>
+            )}
+          </View>
+        );
+      })}
       {editing && uid ? (
         <ShopItemSheet
           uid={uid}
-          item={editing === 'new' ? undefined : editing}
+          item={typeof editing === 'string' ? undefined : editing}
+          initialKind={typeof editing === 'string' ? editing : undefined}
           onClose={() => setEditing(null)}
         />
       ) : null}
-      {buying ? (
+      {buying?.kind === 'single' ? (
+        <RedeemSheet
+          item={buying}
+          onClose={() => setBuying(null)}
+          onConfirm={() => {
+            setReceipt(redeemItem(buying));
+            setBuying(null);
+          }}
+        />
+      ) : buying ? (
         <PurchaseSheet
           item={buying}
           onClose={() => setBuying(null)}
@@ -92,6 +137,7 @@ export default function Shop() {
 }
 
 const styles = StyleSheet.create({
+  section: { gap: spacing.md },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontFamily: fonts.display, fontSize: fontSizes.title, color: colors.ink },
   hint: { fontFamily: fonts.body, fontSize: fontSizes.label, color: colors.graphite },

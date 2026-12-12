@@ -15,7 +15,8 @@ interface ReceiptInput {
   balance: number;
   at: Date;
   timeZone: string;
-  useNow: boolean;
+  /** Ausente na recompensa avulsa, que não tem timer nem inventário. */
+  useNow?: boolean;
 }
 
 /** O recibo "Tá pago." (SHOP-04). */
@@ -32,17 +33,26 @@ export function buildReceipt({
   const day = at.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone });
   const endsAt = new Date(at.getTime() + item.minutes * MINUTE_MS);
 
+  const status =
+    useNow === undefined
+      ? 'Resgatada'
+      : useNow
+        ? `Rodando até ${time(endsAt)}`
+        : 'Guardado no inventário';
+
   return {
     // Sem contador no banco: o número vem do id do lançamento.
     number: entryId.slice(-4).toUpperCase(),
     when: `${day} ${time(at)}`,
     rows: [
       ['Item', item.name],
-      ['Duração', formatDuration(item.minutes)],
+      ...(item.kind === 'single'
+        ? []
+        : [['Duração', formatDuration(item.minutes)] satisfies Receipt['rows'][number]]),
       ['Valor pago', formatMoney(item.value)],
       ['Saldo restante', formatMoney(balance - item.value)],
-      ['Status', useNow ? `Rodando até ${time(endsAt)}` : 'Guardado no inventário'],
+      ['Status', status],
     ],
-    running: useNow,
+    running: useNow === true,
   };
 }

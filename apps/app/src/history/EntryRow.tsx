@@ -1,8 +1,18 @@
-import { formatDuration, formatMoney, type Entry } from '@tapago/core';
-import { colors, fonts, fontSizes, radii, spacing } from '@tapago/ui';
-import { StyleSheet, Text, View } from 'react-native';
+import { entryDay, formatDuration, formatMoney, type Entry } from '@tapago/core';
+import {
+  MIN_TOUCH,
+  PillButton,
+  PressableScale,
+  SIDEBAR_BREAKPOINT,
+  colors,
+  fonts,
+  fontSizes,
+  radii,
+  spacing,
+} from '@tapago/ui';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { whenLabel } from './whenLabel';
+import { dayLabel, whenLabel } from './whenLabel';
 
 type VisibleType = Exclude<Entry['type'], 'use' | 'reversal'>;
 
@@ -11,6 +21,7 @@ const KINDS: Record<VisibleType, { sign: string; prefix: string; label: string }
   loss: { sign: '↓', prefix: '−', label: 'perda' },
   purchase: { sign: '−', prefix: '−', label: 'compra' },
   bonus: { sign: '★', prefix: '+', label: 'bônus' },
+  penalty: { sign: '!', prefix: '−', label: 'tarefa não feita' },
 };
 
 const BONUS_TITLES: Record<NonNullable<Entry['source']>, string> = {
@@ -33,17 +44,24 @@ interface EntryRowProps {
   timeZone: string;
   /** O lançamento foi desfeito. */
   undone?: boolean;
+  /** Ausente no que não se desfaz. */
+  onRevert?: (entry: Entry) => void;
 }
 
-export function EntryRow({ entry, today, timeZone, undone = false }: EntryRowProps) {
+export function EntryRow({ entry, today, timeZone, undone = false, onRevert }: EntryRowProps) {
+  const wide = useWindowDimensions().width >= SIDEBAR_BREAKPOINT;
   if (entry.type === 'use') return null;
   const kind =
     entry.type === 'reversal'
-      ? { ...REVERSAL, prefix: entry.reversedType === 'loss' ? '+' : '−' }
+      ? {
+          ...REVERSAL,
+          prefix: entry.reversedType === 'loss' || entry.reversedType === 'penalty' ? '+' : '−',
+        }
       : KINDS[entry.type];
   // O bônus é identificado pelo título; a atividade vai na linha de baixo (HAB-03).
   const bonus = entry.source ? BONUS_TITLES[entry.source] : null;
-  const when = whenLabel(entry.at, today, timeZone);
+  const day = entryDay(entry, timeZone);
+  const when = whenLabel(entry.at, today, timeZone, day);
   const habit = entry.target ? ` (${entry.target} de ${entry.target} no dia)` : '';
   // No bônus da missão, as atividades que a cumpriram (MIS-04).
   const subject = entry.activities?.map(({ name }) => name).join(' + ') ?? entry.name;
@@ -54,7 +72,17 @@ export function EntryRow({ entry, today, timeZone, undone = false }: EntryRowPro
     ? [ofBonus ? entry.name : null, when]
     : bonus
       ? [`${subject}${habit}`, when]
-      : [when, formatDuration(entry.minutes), levelNote(entry)];
+      : entry.type === 'penalty'
+        ? // O desconto conta no dia que passou, e não na hora em que foi lançado.
+          ['tarefa não feita', dayLabel(day, today)]
+        : [
+            when,
+            entry.task ? 'tarefa do dia' : null,
+            entry.minutes > 0 ? formatDuration(entry.minutes) : 'recompensa',
+            levelNote(entry),
+          ];
+  const revertLabel = `Desfazer ${entry.name}, ${entry.type === 'penalty' ? dayLabel(day, today) : when}`;
+  const revert = () => onRevert?.(entry);
   const detail = [...parts, undone ? 'desfeito' : null].filter(Boolean).join(' · ');
 
   return (
@@ -89,6 +117,19 @@ export function EntryRow({ entry, today, timeZone, undone = false }: EntryRowPro
         {kind.prefix}
         {formatMoney(entry.value)}
       </Text>
+      {!onRevert || undone ? null : wide ? (
+        <PillButton label="Desfazer" accessibilityLabel={revertLabel} onPress={revert} />
+      ) : (
+        // No celular não sobra largura para o rótulo.
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={revertLabel}
+          onPress={revert}
+          style={styles.revert}
+        >
+          <Text style={styles.revertSign}>↺</Text>
+        </PressableScale>
+      )}
     </View>
   );
 }
@@ -126,5 +167,15 @@ const styles = StyleSheet.create({
     color: colors.graphite,
   },
   amount: { fontFamily: fonts.display, fontSize: 15, color: colors.ink },
+  revert: {
+    width: MIN_TOUCH,
+    height: MIN_TOUCH,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  revertSign: { fontFamily: fonts.displayBold, fontSize: 18, color: colors.ink },
   undone: { textDecorationLine: 'line-through', color: colors.graphite },
 });

@@ -1,8 +1,9 @@
-import { formatDuration, formatMoney, type InventoryItem } from '@tapago/core';
+import { dayKey, formatDuration, formatMoney, type InventoryItem } from '@tapago/core';
 import { PlayIcon, PressableScale, colors, fonts, fontSizes, radii, spacing } from '@tapago/ui';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { whenLabel } from '@/history/whenLabel';
+import { useDayStartHour } from '@/ledger/useToday';
 import { BigDuration } from '@/shop/BigDuration';
 
 interface InventoryRowProps {
@@ -16,6 +17,9 @@ interface InventoryRowProps {
 
 /** Item guardado: quando foi comprado, quanto custou e o botão de começar (INV-01, 02). */
 export function InventoryRow({ item, today, timeZone, canStart, onStart }: InventoryRowProps) {
+  const day = dayKey(item.purchasedAt, timeZone, useDayStartHour());
+  const when = whenLabel(item.purchasedAt, today, timeZone, day);
+
   return (
     <View style={styles.row}>
       <View style={styles.duration}>
@@ -25,8 +29,8 @@ export function InventoryRow({ item, today, timeZone, canStart, onStart }: Inven
         <Text style={styles.name}>{item.name}</Text>
         <Text style={styles.bought}>
           {item.leftFrom
-            ? `Resto de ${formatDuration(item.leftFrom)} · guardado ${whenLabel(item.purchasedAt, today, timeZone)}`
-            : `Comprado ${whenLabel(item.purchasedAt, today, timeZone)} · ${formatMoney(item.value)}`}
+            ? `Resto de ${formatDuration(item.leftFrom)} · guardado ${when}`
+            : `Comprado ${when} · ${formatMoney(item.value)}`}
         </Text>
       </View>
       {canStart ? (

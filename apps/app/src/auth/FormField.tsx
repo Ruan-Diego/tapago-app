@@ -13,6 +13,7 @@ type FormFieldProps<Values extends FieldValues, Output> = Omit<
 export function FormField<Values extends FieldValues, Output = Values>({
   control,
   name,
+  onBlur: onFieldBlur,
   ...rest
 }: FormFieldProps<Values, Output>) {
   const {
@@ -25,7 +26,10 @@ export function FormField<Values extends FieldValues, Output = Values>({
       {...rest}
       value={String(value ?? '')}
       onChangeText={onChange}
-      onBlur={onBlur}
+      onBlur={(event) => {
+        onBlur();
+        onFieldBlur?.(event);
+      }}
       error={error?.message}
     />
   );

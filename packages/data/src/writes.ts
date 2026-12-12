@@ -7,6 +7,7 @@ import {
   MISSION_BONUS,
   dailyDelta,
   dayKey,
+  entryDay,
   entryFrom,
   entryTypeFor,
   habitBonusEntry,
@@ -20,6 +21,9 @@ import {
   reversalEntry,
   reversalId,
   signedValue,
+  taskEarnEntry,
+  taskPenaltyEntry,
+  taskPenaltyId,
   type Activity,
   type ActivityValues,
   type Entry,
@@ -34,6 +38,8 @@ import {
   type SessionChange,
   type ShopItem,
   type ShopItemValues,
+  type Task,
+  type TaskValues,
   type UndoPlan,
   type UserProfile,
 } from '@tapago/core';
@@ -48,6 +54,7 @@ export const paths = {
   inventory: (uid: string) => `users/${uid}/inventory`,
   daily: (uid: string) => `users/${uid}/daily`,
   missions: (uid: string) => `users/${uid}/missions`,
+  tasks: (uid: string) => `users/${uid}/tasks`,
   /** Foto de perfil, fora do documento do usuário para não pesar nas leituras dele. */
   avatar: (uid: string) => `users/${uid}/avatar/current`,
   /** Documento único: no máximo uma sessão por conta (R5). */
@@ -58,20 +65,22 @@ export interface ActionContext {
   uid: string;
   at: Date;
   deviceId: string;
-  /** Fuso do usuário: define em qual dia o lançamento conta. */
+  /** Fuso do usuário e hora em que o dia dele começa: definem em qual dia o lançamento conta. */
   timeZone: string;
+  dayStartHour: number;
 }
+
+/** O dia em que a ação conta (R19). */
+const actionDay = ({ at, timeZone, dayStartHour }: ActionContext) =>
+  dayKey(at, timeZone, dayStartHour);
 
 /**
  * O agregado do dia de um lançamento. O estorno corrige o dia do lançamento desfeito
  * (`reversed`), mesmo que seja feito depois da meia-noite.
  */
-function dailyOp(
-  { uid, at, timeZone }: ActionContext,
-  entry: EntryData,
-  reversed?: Entry,
-): WriteOp {
-  const date = dayKey(reversed?.at ?? at, timeZone);
+function dailyOp(context: ActionContext, entry: EntryData, reversed?: Entry): WriteOp {
+  const { uid, timeZone } = context;
+  const date = entryDay(reversed ?? entry, timeZone);
   const delta = dailyDelta(entry, reversed);
   const data: DocData = { date };
   for (const field of DAILY_FIELDS) {
@@ -100,14 +109,15 @@ export function registerActivityOps(
   activity: Activity,
   entryId: string,
 ): WriteOp[] {
-  const { uid, at, deviceId, timeZone } = context;
-  const today = dayKey(at, timeZone);
+  const { uid, at, deviceId } = context;
+  const today = actionDay(context);
   const { value, level } = nextCharge(activity, today);
   const positive = activity.kind === 'positive';
   const entry: EntryData = {
     ...entryFrom(entryTypeFor(activity.kind), { ...activity, value }, at, deviceId),
     base: activity.value,
     level,
+    day: today,
   };
   return [
     { kind: 'set', path: `${paths.entries(uid)}/${entryId}`, data: { ...entry } },
@@ -128,9 +138,9 @@ export function registerActivityOps(
 }
 
 /** 1 ms depois do registro, para o bônus aparecer logo acima dele no histórico, sem trocar de dia. */
-function bonusTime({ at, timeZone }: ActionContext): Date {
-  const after = new Date(at.getTime() + 1);
-  return dayKey(after, timeZone) === dayKey(at, timeZone) ? after : at;
+function bonusTime(context: ActionContext): Date {
+  const after = new Date(context.at.getTime() + 1);
+  return actionDay({ ...context, at: after }) === actionDay(context) ? after : context.at;
 }
 
 /**
@@ -143,10 +153,9 @@ export function habitBonusOps(
   /** Quantas vezes o bônus do dia foi estornado. */
   reversals = 0,
 ): WriteOp[] {
-  const { uid, at, deviceId, timeZone } = context;
-  const date = dayKey(at, timeZone);
-  const bonusAt = bonusTime(context);
-  const entry = habitBonusEntry(activity, bonusAt, deviceId);
+  const { uid, deviceId } = context;
+  const date = actionDay(context);
+  const entry = { ...habitBonusEntry(activity, bonusTime(context), deviceId), day: date };
   return [
     {
       kind: 'set',
@@ -154,7 +163,7 @@ export function habitBonusOps(
       data: { ...entry },
     },
     { kind: 'update', path: paths.user(uid), data: { balance: new Increment(entry.value) } },
-    dailyOp({ ...context, at: bonusAt }, entry),
+    dailyOp(context, entry),
   ];
 }
 
@@ -191,7 +200,7 @@ export function replaceMissionOp(
 export function missionBonusOps(context: ActionContext, mission: Mission): WriteOp[] {
   const { uid, deviceId } = context;
   const at = bonusTime(context);
-  const entry = missionBonusEntry(mission, at, deviceId);
+  const entry = { ...missionBonusEntry(mission, at, deviceId), day: mission.date };
   return [
     {
       kind: 'set',
@@ -199,7 +208,7 @@ export function missionBonusOps(context: ActionContext, mission: Mission): Write
       data: { ...entry },
     },
     { kind: 'update', path: paths.user(uid), data: { balance: new Increment(entry.value) } },
-    dailyOp({ ...context, at }, entry),
+    dailyOp(context, entry),
     { kind: 'update', path: `${paths.missions(uid)}/${mission.date}`, data: { completedAt: at } },
   ];
 }
@@ -207,7 +216,7 @@ export function missionBonusOps(context: ActionContext, mission: Mission): Write
 /** Lançamento de estorno + saldo + agregado do dia (R8). */
 function reversalOps(context: ActionContext, original: Entry): WriteOp[] {
   const { uid, at, deviceId } = context;
-  const entry = reversalEntry(original, at, deviceId);
+  const entry = { ...reversalEntry(original, at, deviceId), day: actionDay(context) };
   return [
     {
       kind: 'set',
@@ -265,8 +274,122 @@ export function fixBalanceOp(uid: string, difference: number): WriteOp {
 }
 
 /** Zerar o custo de uma negativa: o próximo registro volta ao valor inicial (SEQ-04). */
-export function resetPenaltyOp(uid: string, id: string): WriteOp {
-  return { kind: 'update', path: `${paths.activities(uid)}/${id}`, data: { penaltyCount: 0 } };
+export function resetPenaltyOp(uid: string, id: string, at: Date): WriteOp {
+  return {
+    kind: 'update',
+    path: `${paths.activities(uid)}/${id}`,
+    data: { penaltyCount: 0, penaltyResetAt: at },
+  };
+}
+
+const taskPath = (uid: string, id: string) => `${paths.tasks(uid)}/${id}`;
+
+/** Criar uma tarefa do dia (R21). */
+export function createTaskOp(
+  uid: string,
+  id: string,
+  { name, value, minutes }: TaskValues,
+  day: string,
+  at: Date,
+): WriteOp {
+  return {
+    kind: 'set',
+    path: taskPath(uid, id),
+    data: { name, value, minutes, day, status: 'open', openDay: day, createdAt: at },
+  };
+}
+
+export function updateTaskOp(
+  uid: string,
+  id: string,
+  { name, value, minutes }: TaskValues,
+): WriteOp {
+  return { kind: 'update', path: taskPath(uid, id), data: { name, value, minutes } };
+}
+
+/** Fechar sem lançamento: feita com atraso (só para de descontar) ou excluída. */
+export function closeTaskOp(uid: string, id: string, status: 'late' | 'dropped'): WriteOp {
+  return {
+    kind: 'update',
+    path: taskPath(uid, id),
+    data: { status, openDay: new DeleteField() },
+  };
+}
+
+/** Feita no dia: lançamento + saldo + agregado do dia + tarefa fechada. */
+export function completeTaskOps(context: ActionContext, task: Task, entryId: string): WriteOp[] {
+  const { uid, at, deviceId } = context;
+  const entry = taskEarnEntry(task, at, deviceId);
+  return [
+    { kind: 'set', path: `${paths.entries(uid)}/${entryId}`, data: { ...entry } },
+    { kind: 'update', path: paths.user(uid), data: { balance: new Increment(entry.value) } },
+    dailyOp(context, entry),
+    {
+      kind: 'update',
+      path: taskPath(uid, task.id),
+      data: { status: 'done', openDay: new DeleteField() },
+    },
+  ];
+}
+
+/**
+ * Descontar um dia que passou sem a tarefa feita, em lote próprio e com id fixo: se outro aparelho
+ * já descontou o dia, ou já fechou a tarefa, o servidor recusa só este lote.
+ */
+export function chargeTaskOps(context: ActionContext, task: Task, missedDay: string): WriteOp[] {
+  const { uid, at, deviceId } = context;
+  const entry = taskPenaltyEntry(task, missedDay, at, deviceId);
+  return [
+    {
+      kind: 'set',
+      path: `${paths.entries(uid)}/${taskPenaltyId(task.id, missedDay)}`,
+      data: { ...entry },
+    },
+    { kind: 'update', path: paths.user(uid), data: { balance: new Increment(-entry.value) } },
+    dailyOp(context, entry),
+    { kind: 'update', path: taskPath(uid, task.id), data: { chargedThrough: missedDay } },
+  ];
+}
+
+/**
+ * Desfazer uma tarefa feita: no próprio dia ela reabre; depois, fica excluída, para não começar a
+ * descontar os dias que já passaram.
+ */
+export function undoTaskOps(context: ActionContext, original: Entry): WriteOp[] {
+  const taskDay = entryDay(original, context.timeZone);
+  const reopen = taskDay >= actionDay(context);
+  return [
+    ...reversalOps(context, original),
+    {
+      kind: 'update',
+      path: taskPath(context.uid, original.refId),
+      data: reopen ? { status: 'open', openDay: taskDay } : { status: 'dropped' },
+    },
+  ];
+}
+
+/** Devolver o desconto de um dia. O dia não é descontado de novo. */
+export function undoPenaltyOps(context: ActionContext, original: Entry): WriteOp[] {
+  return reversalOps(context, original);
+}
+
+function purchaseEntry(context: ActionContext, item: ShopItem): EntryData {
+  const { at, deviceId } = context;
+  return { ...entryFrom('purchase', item, at, deviceId), day: actionDay(context) };
+}
+
+/**
+ * Resgatar uma recompensa avulsa (R20): lançamento + saldo + agregado do dia. Sem tempo, não vai
+ * para o inventário nem para o timer.
+ */
+export function redeemOps(context: ActionContext, item: ShopItem, entryId: string): WriteOp[] {
+  const { uid, at } = context;
+  const entry: EntryData = { ...purchaseEntry(context, item), redeemedAt: at };
+  return [
+    { kind: 'set', path: `${paths.entries(uid)}/${entryId}`, data: { ...entry } },
+    { kind: 'update', path: paths.user(uid), data: { balance: new Increment(-item.value) } },
+    dailyOp(context, entry),
+  ];
 }
 
 /** Comprar e guardar: lançamento + saldo + agregado do dia + item no inventário. */
@@ -275,8 +398,8 @@ export function purchaseOps(
   item: ShopItem,
   ids: { entryId: string; inventoryId: string },
 ): WriteOp[] {
-  const { uid, at, deviceId } = context;
-  const entry = entryFrom('purchase', item, at, deviceId);
+  const { uid, at } = context;
+  const entry = purchaseEntry(context, item);
   return [
     { kind: 'set', path: `${paths.entries(uid)}/${ids.entryId}`, data: { ...entry } },
     { kind: 'update', path: paths.user(uid), data: { balance: new Increment(-item.value) } },
@@ -306,11 +429,12 @@ export interface SessionIds {
  * sessão acaba, com os minutos realmente usados (R9).
  */
 function startSessionOps(
-  { uid, at, deviceId }: ActionContext,
+  context: ActionContext,
   source: EntrySource,
   { sessionId, useEntryId }: SessionIds,
 ): WriteOp[] {
-  const entry = entryFrom('use', source, at, deviceId);
+  const { uid, at, deviceId } = context;
+  const entry = { ...entryFrom('use', source, at, deviceId), day: actionDay(context) };
   const session = newSession({
     id: sessionId,
     itemName: source.name,
@@ -331,8 +455,8 @@ export function purchaseAndUseOps(
   item: ShopItem,
   ids: SessionIds & { entryId: string },
 ): WriteOp[] {
-  const { uid, at, deviceId } = context;
-  const entry = entryFrom('purchase', item, at, deviceId);
+  const { uid } = context;
+  const entry = purchaseEntry(context, item);
   return [
     { kind: 'set', path: `${paths.entries(uid)}/${ids.entryId}`, data: { ...entry } },
     { kind: 'update', path: paths.user(uid), data: { balance: new Increment(-item.value) } },
@@ -368,12 +492,12 @@ export function changeSessionOp(uid: string, session: Session, change: SessionCh
  * contam o mesmo uso duas vezes.
  */
 export function finishSessionOps(
-  uid: string,
+  context: ActionContext,
   session: Session,
   minutes: number,
-  timeZone: string,
 ): WriteOp[] {
-  const date = dayKey(session.startedAt, timeZone);
+  const { uid } = context;
+  const date = actionDay({ ...context, at: session.startedAt });
   return [
     { kind: 'update', path: `${paths.entries(uid)}/${session.useEntryId}`, data: { minutes } },
     {
@@ -404,10 +528,10 @@ export function stashSessionOps(
   source: LeftoverSource,
   inventoryId: string,
 ): WriteOp[] {
-  const { uid, at, timeZone } = context;
+  const { uid, at } = context;
   const totalMinutes = Math.round(session.totalMs / 60_000);
   return [
-    ...finishSessionOps(uid, session, used, timeZone),
+    ...finishSessionOps(context, session, used),
     {
       kind: 'set',
       path: `${paths.inventory(uid)}/${inventoryId}`,
@@ -441,6 +565,7 @@ export const ACCOUNT_COLLECTIONS = [
   { path: paths.entries, field: 'at' },
   { path: paths.daily, field: 'date' },
   { path: paths.missions, field: 'date' },
+  { path: paths.tasks, field: 'day' },
   { path: paths.inventory, field: 'purchasedAt' },
   { path: paths.activities, field: 'order' },
   { path: paths.shopItems, field: 'order' },
@@ -500,25 +625,27 @@ export function createShopItemOp(
   values: ShopItemValues,
   at: Date,
 ): WriteOp {
-  const { name, value, minutes } = values;
+  const { kind, name, value, minutes } = values;
   return {
     kind: 'set',
     path: `${paths.shopItems(uid)}/${id}`,
-    data: { name, value, minutes, order: at.getTime(), archived: false, createdAt: at },
+    data: { kind, name, value, minutes, order: at.getTime(), archived: false, createdAt: at },
   };
 }
 
 export function updateShopItemOp(uid: string, id: string, values: ShopItemValues): WriteOp {
-  const { name, value, minutes } = values;
+  const { kind, name, value, minutes } = values;
   return {
     kind: 'update',
     path: `${paths.shopItems(uid)}/${id}`,
-    data: { name, value, minutes },
+    data: { kind, name, value, minutes },
   };
 }
 
 /** O que o usuário muda no perfil. O saldo nunca entra aqui: ele só muda com lançamentos. */
-export type ProfilePatch = Partial<ProfileValues & Pick<UserProfile, 'notif' | 'onboardingDone'>>;
+export type ProfilePatch = Partial<
+  ProfileValues & Pick<UserProfile, 'notif' | 'onboardingDone' | 'dayStartHour'>
+>;
 
 export function updateProfileOp(uid: string, patch: ProfilePatch): WriteOp {
   return { kind: 'update', path: paths.user(uid), data: { ...patch } };

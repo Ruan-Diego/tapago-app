@@ -1,18 +1,9 @@
 import type { UserProfile } from '@tapago/core';
 import { profileRepository } from '@tapago/data';
-import {
-  Button,
-  Card,
-  MIN_TOUCH,
-  ToggleRow,
-  colors,
-  fonts,
-  fontSizes,
-  radii,
-  spacing,
-} from '@tapago/ui';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Button, Card, ToggleRow, colors, fonts, fontSizes, spacing } from '@tapago/ui';
+import { StyleSheet, Text } from 'react-native';
 
+import { HourStepper } from '@/forms/HourStepper';
 import { save } from '@/ledger/actions';
 import { ALERT_NOTICE, BLOCKED_HINT } from '@/platform/notifications';
 import { REMINDERS_HERE } from '@/platform/reminders';
@@ -38,7 +29,8 @@ const PREFS: { key: Pref; label: string; hint: string }[] = [
   },
 ];
 
-const hourLabel = (hour: number) => `${String(hour).padStart(2, '0')}h`;
+/** "08h". */
+export const hourLabel = (hour: number) => `${String(hour).padStart(2, '0')}h`;
 
 /** Preferências de aviso, que valem em todos os aparelhos (PROF-02). */
 export function NotificationPrefs({ uid, notif }: { uid: string; notif: Notif }) {
@@ -81,30 +73,12 @@ export function NotificationPrefs({ uid, notif }: { uid: string; notif: Notif })
         />
       ))}
       {notif.daily ? (
-        <View style={styles.hourRow}>
-          <Text style={styles.hourLabel}>Horário do lembrete</Text>
-          <View style={styles.stepper}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Uma hora mais cedo"
-              onPress={() => shiftHour(-1)}
-              style={styles.step}
-            >
-              <Text style={styles.stepText}>−</Text>
-            </Pressable>
-            <Text accessibilityLiveRegion="polite" style={styles.hour}>
-              {hourLabel(notif.dailyHour)}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Uma hora mais tarde"
-              onPress={() => shiftHour(1)}
-              style={styles.step}
-            >
-              <Text style={styles.stepText}>+</Text>
-            </Pressable>
-          </View>
-        </View>
+        <HourStepper
+          label="Horário do lembrete"
+          value={hourLabel(notif.dailyHour)}
+          onEarlier={() => shiftHour(-1)}
+          onLater={() => shiftHour(1)}
+        />
       ) : null}
       {wantsAlerts && permission === 'default' ? (
         <Button label="Permitir neste aparelho" variant="outline" onPress={ask} />
@@ -126,32 +100,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.9,
     textTransform: 'uppercase',
     color: colors.graphite,
-  },
-  hourRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  hourLabel: { fontFamily: fonts.bodyMedium, fontSize: fontSizes.label, color: colors.ink },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  step: {
-    width: MIN_TOUCH,
-    height: MIN_TOUCH,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepText: { fontFamily: fonts.displayBold, fontSize: 20, color: colors.ink },
-  hour: {
-    minWidth: 44,
-    textAlign: 'center',
-    fontFamily: fonts.monoSemiBold,
-    fontSize: fontSizes.label,
-    color: colors.ink,
   },
   hint: {
     marginTop: spacing.sm,

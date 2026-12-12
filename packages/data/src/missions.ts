@@ -2,6 +2,7 @@ import { missionSchema, type Mission } from '@tapago/core';
 
 import { backend } from './backend';
 import { commitEntry, type WrittenEntry } from './commitEntry';
+import { decodeData, type DocData } from './documents';
 import { parseDocs } from './parse';
 import type { Unsubscribe } from './types';
 import {
@@ -31,6 +32,12 @@ export const missionsRepository = {
       ({ docs, fromCache }) => onChange({ missions: parseDocs(missionSchema, docs), fromCache }),
       onError,
     );
+  },
+
+  /** A missão de um dia qualquer, ou `null` se não houve. */
+  async get(uid: string, date: string): Promise<Mission | null> {
+    const { data, exists } = await backend.getDoc(`${paths.missions(uid)}/${date}`);
+    return exists ? missionSchema.parse(decodeData(data as DocData)) : null;
   },
 
   /** Gravar a missão do dia. O servidor recusa se outro aparelho já gravou. */

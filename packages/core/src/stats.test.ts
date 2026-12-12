@@ -21,7 +21,7 @@ const day = (date: string, totals: Partial<Daily> = {}): Daily => ({
 
 function entry(
   id: string,
-  type: Exclude<EntryType, 'reversal' | 'bonus'>,
+  type: Exclude<EntryType, 'reversal' | 'bonus' | 'penalty'>,
   iso: string,
   value = 1000,
 ): Entry {

@@ -35,9 +35,16 @@ let env: RulesTestEnvironment;
 
 const at = new Date('2026-11-26T15:00:00Z');
 const later = (minutes: number) => new Date(at.getTime() + minutes * MINUTE_MS);
-const context = { uid: 'ana', at, deviceId: 'web-1', timeZone: 'America/Sao_Paulo' };
+const context = {
+  uid: 'ana',
+  at,
+  deviceId: 'web-1',
+  timeZone: 'America/Sao_Paulo',
+  dayStartHour: 0,
+};
 const item: ShopItem = {
   id: 's1',
+  kind: 'timed',
   name: 'Jogar 1 hora',
   value: 2000,
   minutes: 60,

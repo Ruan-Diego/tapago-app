@@ -16,6 +16,9 @@ interface ShopCardProps {
 export function ShopCard({ item, balance, onBuy, onEdit, style }: ShopCardProps) {
   const { allowed, missing } = purchaseCheck(balance ?? 0, item.value);
   const canBuy = balance !== undefined && allowed;
+  // A recompensa avulsa não tem tempo: o destaque do cartão é o nome (SHOP-05).
+  const single = item.kind === 'single';
+  const verb = single ? 'Resgatar' : 'Comprar';
 
   return (
     <View style={[styles.card, style]}>
@@ -25,14 +28,14 @@ export function ShopCard({ item, balance, onBuy, onEdit, style }: ShopCardProps)
         onPress={() => onEdit(item)}
         style={styles.body}
       >
-        <BigDuration minutes={item.minutes} />
-        <Text style={styles.name}>{item.name}</Text>
+        {single ? null : <BigDuration minutes={item.minutes} />}
+        <Text style={single ? styles.bigName : styles.name}>{item.name}</Text>
       </PressableScale>
       <PressableScale
         accessibilityRole="button"
         accessibilityLabel={
           canBuy
-            ? `Comprar ${item.name} por ${formatMoney(item.value)}`
+            ? `${verb} ${item.name} por ${formatMoney(item.value)}`
             : `${item.name}: faltam ${formatMoney(missing)}`
         }
         accessibilityState={{ disabled: !canBuy }}
@@ -42,7 +45,7 @@ export function ShopCard({ item, balance, onBuy, onEdit, style }: ShopCardProps)
       >
         {canBuy ? (
           <>
-            <Text style={styles.buttonText}>Comprar</Text>
+            <Text style={styles.buttonText}>{verb}</Text>
             <Text style={styles.buttonText}>{formatMoney(item.value)}</Text>
           </>
         ) : (
@@ -69,7 +72,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   body: { flexGrow: 1, gap: spacing.md },
-
+  bigName: {
+    fontFamily: fonts.displayBold,
+    fontSize: 22,
+    lineHeight: 26,
+    letterSpacing: -0.5,
+    color: colors.ink,
+  },
   name: { fontFamily: fonts.bodySemiBold, fontSize: fontSizes.label, color: colors.ink },
   button: {
     minHeight: 48,

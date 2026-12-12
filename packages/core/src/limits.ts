@@ -13,6 +13,8 @@ export const LIMITS = {
   /** Meta de registros por dia de um hábito (R13). */
   habitTargetMin: 1,
   habitTargetMax: 20,
+  /** A última hora em que o dia pode começar (R19). */
+  dayStartMax: 12,
   /** Meta semanal em centavos; 0 é "sem meta". */
   weeklyGoalMax: 10_000_000,
   /** Foto em base64: 200 mil caracteres são menos de 150 KB de JPEG (PROF-01). */

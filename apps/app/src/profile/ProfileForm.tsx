@@ -13,6 +13,7 @@ import { useForm } from 'react-hook-form';
 import { StyleSheet } from 'react-native';
 
 import { FormField } from '@/auth/FormField';
+import { useFilled } from '@/forms/useFilled';
 import { save } from '@/ledger/actions';
 import { showToast } from '@/ledger/toast';
 
@@ -32,6 +33,8 @@ export function ProfileForm({ uid, profile }: { uid: string; profile: UserProfil
     },
     resetOptions: { keepDirtyValues: true },
   });
+
+  const filled = useFilled(control, ['name']);
 
   const submit = handleSubmit((values) => {
     save(profileRepository.update(uid, values));
@@ -59,7 +62,12 @@ export function ProfileForm({ uid, profile }: { uid: string; profile: UserProfil
         placeholder="Sem meta"
         keyboardType="decimal-pad"
       />
-      <Button label="Salvar" disabled={!formState.isDirty} onPress={() => void submit()} />
+      <Button
+        label="Salvar"
+        variant="accent"
+        disabled={!formState.isDirty || !filled}
+        onPress={() => void submit()}
+      />
     </Card>
   );
 }

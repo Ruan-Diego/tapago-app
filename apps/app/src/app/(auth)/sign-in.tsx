@@ -8,6 +8,7 @@ import { AuthScreen } from '@/auth/AuthScreen';
 import { FormField } from '@/auth/FormField';
 import { TextLink } from '@/auth/TextLink';
 import { useAuthAction } from '@/auth/useAuthAction';
+import { useFilled } from '@/forms/useFilled';
 
 export default function SignIn() {
   const { control, handleSubmit } = useForm<SignInValues>({
@@ -15,6 +16,7 @@ export default function SignIn() {
     defaultValues: { email: '', password: '' },
   });
   const { pending, error, run } = useAuthAction();
+  const filled = useFilled(control, ['email', 'password']);
 
   const submit = handleSubmit(({ email, password }) =>
     run('email', () => authRepository.signIn(email, password)),
@@ -44,9 +46,10 @@ export default function SignIn() {
       />
       <Button
         label="Entrar"
+        variant="accent"
         onPress={() => void submit()}
         loading={pending === 'email'}
-        disabled={pending !== null}
+        disabled={!filled || pending !== null}
       />
       <Button
         label="Continuar com Google"

@@ -31,10 +31,22 @@ service cloud.firestore {
       return day is string && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
+    // O dia em que o lançamento conta (R19). Opcional: a versão anterior do app não o grava.
+    function validOptionalDay(data) {
+      return !('day' in data) || validDay(data.day);
+    }
+
+    // Horários como "08:30", no máximo um por vez do dia (HAB-04).
+    function validReminders(list, target) {
+      return list is list && list.size() >= 1 && list.size() <= target
+        && list.join(',').matches('^([01][0-9]|2[0-3]):[0-5][0-9](,([01][0-9]|2[0-3]):[0-5][0-9])*$');
+    }
+
     function validHabit(habit) {
-      return hasShape(habit, ['target', 'bonus'], [])
+      return hasShape(habit, ['target', 'bonus'], ['reminders'])
         && validHabitTarget(habit.target)
-        && validValue(habit.bonus);
+        && validValue(habit.bonus)
+        && (!('reminders' in habit) || validReminders(habit.reminders, habit.target));
     }
 
     function validStreak(streak) {
@@ -47,9 +59,10 @@ service cloud.firestore {
     function validActivity(data) {
       return hasShape(data,
           ['name', 'description', 'kind', 'value', 'minutes', 'order', 'archived', 'createdAt'],
-          ['habit', 'streakStep', 'streak', 'penaltyCount'])
+          ['habit', 'streakStep', 'streak', 'penaltyCount', 'penaltyResetAt'])
         && (data.kind == 'positive' || !data.keys().hasAny(['habit', 'streakStep', 'streak']))
-        && (data.kind == 'negative' || !('penaltyCount' in data))
+        && (data.kind == 'negative' || !data.keys().hasAny(['penaltyCount', 'penaltyResetAt']))
+        && (!('penaltyResetAt' in data) || data.penaltyResetAt is timestamp)
         && (!('habit' in data) || validHabit(data.habit))
         && (!('streak' in data) || validStreak(data.streak))
         && data.get('streakStep', 0) is int
@@ -66,11 +79,21 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    // `kind` é opcional: os itens antigos, todos por tempo, não o têm. A recompensa avulsa (R20) é
+    // a única sem duração.
+    function isSingleReward(item) {
+      return item.get('kind', 'timed') == 'single';
+    }
+
     function validShopItem(data) {
-      return hasShape(data, ['name', 'value', 'minutes', 'order', 'archived', 'createdAt'], [])
+      return hasShape(data, ['name', 'value', 'minutes', 'order', 'archived', 'createdAt'],
+          ['kind'])
+        && data.get('kind', 'timed') in ['timed', 'single']
         && validName(data.name)
         && validValue(data.value)
-        && validMinutes(data.minutes)
+        && (isSingleReward(data)
+          ? data.minutes is int && data.minutes == 0
+          : validMinutes(data.minutes))
         && data.order is number
         && data.archived is bool
         && data.createdAt is timestamp;
@@ -84,6 +107,9 @@ service cloud.firestore {
     }
     function entryPath(uid, id) {
       return /databases/$(database)/documents/users/$(uid)/entries/$(id);
+    }
+    function taskPath(uid, id) {
+      return /databases/$(database)/documents/users/$(uid)/tasks/$(id);
     }
     function dailyPath(uid, day) {
       return /databases/$(database)/documents/users/$(uid)/daily/$(day);
@@ -139,26 +165,46 @@ service cloud.firestore {
         : (data.type == 'earn' ? chargesPositive(uid, data) : chargesNegative(uid, data));
     }
 
-    // A compra cobra o preço do item e não deixa o saldo negativo (R3).
+    // A compra cobra o preço do item e não deixa o saldo negativo (R3). Só a recompensa avulsa sai
+    // sem minutos.
     function paysPurchase(uid, data) {
-      return get(/databases/$(database)/documents/users/$(uid)/shopItems/$(data.refId)).data.value
-          == data.value
+      let item = get(/databases/$(database)/documents/users/$(uid)/shopItems/$(data.refId)).data;
+      return item.value == data.value
+        && isSingleReward(item) == (data.minutes == 0)
         && movesBalance(uid, -data.value)
         && getAfter(userPath(uid)).data.balance >= 0;
+    }
+
+    /**
+     * A tarefa do dia (R21) paga uma vez, o valor dela, e só se nenhum dia foi descontado: com
+     * atraso, concluir não dá recompensa.
+     */
+    function completesTask(uid, data) {
+      let before = get(taskPath(uid, data.refId)).data;
+      return before.status == 'open'
+        && !('chargedThrough' in before)
+        && getAfter(taskPath(uid, data.refId)).data.status == 'done'
+        && data.value == before.value
+        && data.minutes == before.minutes
+        && data.day == before.day;
+    }
+
+    function earnsValue(uid, data) {
+      return 'task' in data ? completesTask(uid, data) : chargesActivity(uid, data);
     }
 
     /** O efeito de cada tipo no saldo. O uso não mexe nele: a compra já pagou. */
     function booksEntry(uid, data) {
       return data.type == 'use'
         || (data.type == 'purchase' && paysPurchase(uid, data))
-        || (data.type == 'earn' && chargesActivity(uid, data) && movesBalance(uid, data.value))
+        || (data.type == 'earn' && earnsValue(uid, data) && movesBalance(uid, data.value))
         || (data.type == 'loss' && chargesActivity(uid, data) && movesBalance(uid, -data.value));
     }
 
     function validEntry(data) {
       return hasShape(data,
           ['type', 'refId', 'name', 'value', 'minutes', 'at', 'deviceId'],
-          ['base', 'level'])
+          ['base', 'level', 'day', 'task', 'redeemedAt'])
         && data.type in ['earn', 'loss', 'purchase', 'use']
         // O valor inicial e o nível explicam um ganho ou uma perda (R14, R15). São opcionais
         // porque a versão anterior do app não os grava.
@@ -167,12 +213,43 @@ service cloud.firestore {
             && data.keys().hasAll(['base', 'level'])
             && validValue(data.base)
             && data.level is int && data.level >= 1))
+        && validOptionalDay(data)
+        // Só o ganho de uma tarefa do dia, que não tem sequência.
+        && (!('task' in data)
+          || (data.task == true && data.type == 'earn' && !('level' in data) && 'day' in data))
         && validId(data.refId)
         && validName(data.name)
         && validValue(data.value)
-        && validMinutes(data.minutes)
+        // Só a recompensa avulsa não tem minutos, e é por `redeemedAt` que o app a lista.
+        && ('redeemedAt' in data
+          ? data.type == 'purchase' && data.redeemedAt == data.at
+            && data.minutes is int && data.minutes == 0
+          : validMinutes(data.minutes))
         && data.at is timestamp
         && validId(data.deviceId);
+    }
+
+    /**
+     * O desconto de um dia sem fazer a tarefa (R21): id fixo, o valor da tarefa e o dia seguinte
+     * aos já descontados, anotado na tarefa no mesmo lote. Cada dia desconta uma vez só.
+     */
+    function validPenalty(uid, data, id) {
+      let before = get(taskPath(uid, data.refId)).data;
+      return hasShape(data, ['type', 'refId', 'name', 'value', 'minutes', 'at', 'deviceId',
+          'day'], [])
+        && validId(data.refId)
+        && validDay(data.day)
+        && id == 'task_' + data.refId + '_' + data.day
+        && validName(data.name)
+        && data.minutes is int && data.minutes == 0
+        && data.at is timestamp
+        && validId(data.deviceId)
+        && before.status == 'open'
+        && data.value == before.value
+        && data.day >= before.day
+        && (!('chargedThrough' in before) || data.day > before.chargedThrough)
+        && getAfter(taskPath(uid, data.refId)).data.get('chargedThrough', '') == data.day
+        && movesBalance(uid, -data.value);
     }
 
     /**
@@ -198,7 +275,7 @@ service cloud.firestore {
         ? id[prefix.size():prefix.size() + 10] : '';
       let activity = get(activityPath(uid, data.refId)).data;
       return hasShape(data, ['type', 'refId', 'name', 'value', 'minutes', 'at', 'deviceId',
-          'source', 'target'], [])
+          'source', 'target'], ['day'])
         && data.source == 'habit'
         && validId(data.refId)
         && validName(data.name)
@@ -208,6 +285,7 @@ service cloud.firestore {
         && validId(data.deviceId)
         && validHabitTarget(data.target)
         && validDay(day)
+        && data.get('day', day) == day
         && isBonusAttempt(uid, id, prefix + day)
         && activity.kind == 'positive'
         && data.value == activity.habit.bonus
@@ -261,9 +339,10 @@ service cloud.firestore {
       let mission = getAfter(missionPath(uid, data.refId)).data;
       let daily = getAfter(dailyPath(uid, data.refId)).data;
       return hasShape(data, ['type', 'refId', 'name', 'value', 'minutes', 'at', 'deviceId',
-          'source', 'activities'], [])
+          'source', 'activities'], ['day'])
         && data.source == 'mission'
         && validDay(data.refId)
+        && data.get('day', data.refId) == data.refId
         && id == missionBonusId(data.refId, mission.get('reversals', 0))
         && validName(data.name)
         && isMissionBonus(data.value)
@@ -284,16 +363,18 @@ service cloud.firestore {
     }
 
     /**
-     * Desfazer (R8): um lançamento novo, com o id `undo_{original}`, que copia um registro ou um
-     * bônus e devolve exatamente o valor dele. O mesmo não é desfeito duas vezes.
+     * Desfazer (R8): um lançamento novo, com o id `undo_{original}`, que copia um registro, um
+     * bônus ou um desconto e devolve exatamente o valor dele. O mesmo não é desfeito duas vezes.
+     * `day` é o dia em que se desfez.
      */
     function validReversal(uid, data, id) {
       let original = get(entryPath(uid, data.reverses)).data;
       return hasShape(data, ['type', 'reversedType', 'reverses', 'refId', 'name', 'value',
-          'minutes', 'at', 'deviceId'], [])
+          'minutes', 'at', 'deviceId'], ['day'])
+        && validOptionalDay(data)
         && validId(data.reverses)
         && id == 'undo_' + data.reverses
-        && original.type in ['earn', 'loss', 'bonus']
+        && original.type in ['earn', 'loss', 'bonus', 'penalty']
         && data.reversedType == original.type
         && data.refId == original.refId
         && data.name == original.name
@@ -304,13 +385,51 @@ service cloud.firestore {
         // O bônus de missão só é estornado reabrindo a missão no mesmo lote.
         && (original.get('source', '') != 'mission'
           || !('completedAt' in getAfter(missionPath(uid, original.refId)).data))
-        && movesBalance(uid, original.type == 'loss' ? original.value : -original.value);
+        // A tarefa volta a ficar aberta ou sai da lista: não fica como feita sem ter sido paga.
+        && (!('task' in original)
+          || getAfter(taskPath(uid, original.refId)).data.status in ['open', 'dropped'])
+        && movesBalance(uid,
+          original.type in ['loss', 'penalty'] ? original.value : -original.value);
     }
 
     function validNewEntry(uid, data, id) {
       return data.type == 'bonus' ? validBonus(uid, data, id)
         : data.type == 'reversal' ? validReversal(uid, data, id)
+        : data.type == 'penalty' ? validPenalty(uid, data, id)
         : validEntry(data) && booksEntry(uid, data);
+    }
+
+    // `openDay` só existe enquanto a tarefa está aberta: é por ele que o app lê as abertas.
+    function validTask(data) {
+      return hasShape(data, ['name', 'value', 'minutes', 'day', 'status', 'createdAt'],
+          ['openDay', 'chargedThrough'])
+        && validName(data.name)
+        && validValue(data.value)
+        && validMinutes(data.minutes)
+        && validDay(data.day)
+        && data.status in ['open', 'done', 'late', 'dropped']
+        && (data.status == 'open' ? data.get('openDay', '') == data.day : !('openDay' in data))
+        && (!('chargedThrough' in data) || validDay(data.chargedThrough))
+        && data.createdAt is timestamp;
+    }
+
+    /**
+     * As mudanças de uma tarefa: editar enquanto aberta; fechar; reabrir ou excluir ao desfazer;
+     * e anotar um dia descontado, só junto com o lançamento dele.
+     */
+    function changesTask(uid, id) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let changed = after.diff(before).affectedKeys();
+      return validTask(after)
+        && ((before.status == 'open' && changed.hasOnly(['name', 'value', 'minutes']))
+          || (before.status == 'open' && changed.hasOnly(['status', 'openDay']))
+          || (before.status == 'done' && after.status in ['open', 'dropped']
+            && changed.hasOnly(['status', 'openDay']))
+          || (before.status == 'open' && changed.hasOnly(['chargedThrough'])
+            && 'chargedThrough' in after
+            && !exists(entryPath(uid, 'task_' + id + '_' + after.chargedThrough))
+            && existsAfter(entryPath(uid, 'task_' + id + '_' + after.chargedThrough))));
     }
 
     /** Trocar a atividade arquivada de uma missão ainda não cumprida. */
@@ -430,6 +549,9 @@ service cloud.firestore {
         && data.get('weeklyGoal', 0) >= 0 && data.get('weeklyGoal', 0) <= 10000000
         && data.get('onboardingDone', false) is bool
         && data.get('deleting', false) is bool
+        // A hora em que o dia começa (R19).
+        && data.get('dayStartHour', 0) is int
+        && data.get('dayStartHour', 0) >= 0 && data.get('dayStartHour', 0) <= 12
         && (!('notif' in data) || validNotif(data.notif));
     }
 
@@ -523,6 +645,17 @@ service cloud.firestore {
           && ((!('completedAt' in resource.data) && replacesMissionActivities())
             || completesMission(uid, day)
             || reopensMission(uid, day));
+        allow delete: if isOwner(uid) && isClosing(uid);
+      }
+
+      // Tarefas do dia (R21). Excluir é mudar para `dropped`: o histórico continua apontando para ela.
+      match /tasks/{id} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && validTask(request.resource.data)
+          && request.resource.data.status == 'open'
+          && !('chargedThrough' in request.resource.data);
+        allow update: if isOwner(uid) && changesTask(uid, id);
         allow delete: if isOwner(uid) && isClosing(uid);
       }
 

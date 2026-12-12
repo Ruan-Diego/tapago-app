@@ -84,6 +84,34 @@ describe('exportar CSV (PROF-03)', () => {
     ]);
   });
 
+  it('descreve a tarefa não feita e a recompensa avulsa', () => {
+    const base = { refId: 'x', value: 2000, minutes: 0, deviceId: 'd' };
+    const csv = entriesToCsv(
+      [
+        {
+          ...base,
+          id: 'task_x_2026-11-25',
+          type: 'penalty',
+          name: 'Dentista',
+          day: '2026-11-25',
+          at: at('2026-11-26T12:00:00Z'),
+        },
+        {
+          ...base,
+          id: 'r1',
+          type: 'purchase',
+          name: 'Jantar',
+          at: at('2026-11-26T13:00:00Z'),
+          redeemedAt: at('2026-11-26T13:00:00Z'),
+        },
+      ],
+      'America/Sao_Paulo',
+    );
+    const lines = csv.trimEnd().split('\r\n').slice(1);
+    expect(lines[0]).toContain('Tarefa não feita;Dentista;20,00;-20,00;0;');
+    expect(lines[1]).toContain(';Jantar;20,00;-20,00;0;');
+  });
+
   it('dá nome ao arquivo pela data', () => {
     expect(csvFileName('2026-11-26')).toBe('tapago-lancamentos-2026-11-26.csv');
   });

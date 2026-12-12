@@ -13,6 +13,8 @@ export const userProfileSchema = z.object({
   balance: z.number().int(),
   weeklyGoal: z.number().int().min(0),
   timezone: z.string().min(1),
+  /** Hora em que o dia começa (R19). Ausente nas contas antigas: meia-noite. */
+  dayStartHour: z.number().int().min(0).max(LIMITS.dayStartMax).default(0),
   notif: z.object({
     end: z.boolean(),
     warn5: z.boolean(),
@@ -59,6 +61,7 @@ export function newUserProfile({ displayName, photoURL, timezone }: NewProfileIn
     balance: 0,
     weeklyGoal: 0,
     timezone: timezone || 'America/Sao_Paulo',
+    dayStartHour: 0,
     notif: {
       end: true,
       warn5: true,

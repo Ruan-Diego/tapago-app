@@ -36,9 +36,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 let env: RulesTestEnvironment;
 
 const at = new Date('2026-11-26T15:00:00Z');
-const context = { uid: 'ana', at, deviceId: 'web-1', timeZone: 'America/Sao_Paulo' };
+const context = {
+  uid: 'ana',
+  at,
+  deviceId: 'web-1',
+  timeZone: 'America/Sao_Paulo',
+  dayStartHour: 0,
+};
 const item: ShopItem = {
   id: 's1',
+  kind: 'timed',
   name: 'Jogar 1 hora',
   value: 2000,
   minutes: 60,
@@ -219,7 +226,7 @@ describe('registro: valor e saldo', () => {
   it('recusa o nível antigo depois de zerar o custo', async () => {
     const db = as('ana');
     const stale = await activity(db, 'n1');
-    await commit(db, [resetPenaltyOp('ana', 'n1')]);
+    await commit(db, [resetPenaltyOp('ana', 'n1', at)]);
     await assertFails(commit(db, registerActivityOps(context, stale, 'e1')));
   });
 });

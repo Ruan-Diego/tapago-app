@@ -15,7 +15,7 @@ export function NetCard({ totals, style }: { totals: DailyTotals; style?: StyleP
       </Text>
       <Text style={styles.text}>
         {formatMoney(totals.earned)} ganhos − {formatMoney(totals.lost)} perdidos −{' '}
-        {formatMoney(totals.spent)} gastos em lazer.
+        {formatMoney(totals.spent)} gastos na loja.
       </Text>
     </View>
   );

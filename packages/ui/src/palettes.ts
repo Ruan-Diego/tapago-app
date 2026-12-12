@@ -22,8 +22,12 @@ export interface Palette {
   border: string;
   /** Borda de campo de texto. */
   borderStrong: string;
-  /** Trilho de abas e barras de progresso. */
+  /** Trilho das abas e fundos suaves. */
   track: string;
+  /** Preenchimento das barras de progresso e do tempo bom nos gráficos. */
+  progress: string;
+  /** Trilho das barras de progresso. */
+  progressTrack: string;
   /** Superfície de destaque: saldo, timer, botão primário, barra lateral. */
   surfaceInk: string;
   /** Texto sobre `surfaceInk`. */
@@ -60,6 +64,8 @@ export const lightColors: Palette = {
   border: '#E3E3DE',
   borderStrong: '#C9C9C2',
   track: '#E9E9E4',
+  progress: '#111111',
+  progressTrack: '#E9E9E4',
   surfaceInk: '#111111',
   onSurfaceInk: '#FFFFFF',
   onInkMuted: '#BDBDB6',
@@ -84,6 +90,10 @@ export const darkColors: Palette = {
   border: '#2B2B28',
   borderStrong: '#46463F',
   track: '#262623',
+  // No escuro, a superfície de destaque quase some sobre o trilho: a barra usa o verde, e o trilho
+  // é claro o bastante para aparecer sobre o cartão (3:1 nos dois limites).
+  progress: '#D4FF3A',
+  progressTrack: '#6A6A63',
   // Mais clara que os cartões, para o destaque continuar se destacando no escuro.
   surfaceInk: '#2C2C29',
   onSurfaceInk: '#FFFFFF',

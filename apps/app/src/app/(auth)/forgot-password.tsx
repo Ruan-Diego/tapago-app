@@ -10,6 +10,7 @@ import { AuthScreen } from '@/auth/AuthScreen';
 import { FormField } from '@/auth/FormField';
 import { TextLink } from '@/auth/TextLink';
 import { useAuthAction } from '@/auth/useAuthAction';
+import { useFilled } from '@/forms/useFilled';
 
 export default function ForgotPassword() {
   const { control, handleSubmit } = useForm<ResetPasswordValues>({
@@ -17,6 +18,7 @@ export default function ForgotPassword() {
     defaultValues: { email: '' },
   });
   const { pending, error, run } = useAuthAction();
+  const filled = useFilled(control, ['email']);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   const submit = handleSubmit(async ({ email }) => {
@@ -39,7 +41,13 @@ export default function ForgotPassword() {
         keyboardType="email-address"
         onSubmitEditing={() => void submit()}
       />
-      <Button label="Enviar link" onPress={() => void submit()} loading={pending === 'email'} />
+      <Button
+        label="Enviar link"
+        variant="accent"
+        onPress={() => void submit()}
+        loading={pending === 'email'}
+        disabled={!filled}
+      />
       {sentTo ? (
         <Card accessibilityLiveRegion="polite">
           <Text style={styles.sent}>

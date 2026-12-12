@@ -83,7 +83,9 @@ Tudo gira em torno de um livro-caixa: cada ação vira um lançamento imutável,
 | Atividade negativa | Deslize que quer reduzir (Reels demais, gritar com alguém) | − valor a cada registro |
 | Hábito diário | Atividade positiva com meta de registros no dia (escovar os dentes 3×) | + bônus ao completar a meta |
 | Sequência e escalada | Dias seguidos de uma positiva; registros de uma negativa desde o zeramento | mudam o valor do próximo registro |
+| Tarefa do dia | Algo avulso para fazer hoje (pagar uma conta) | + valor se feita no dia; − valor a cada dia sem fazer |
 | Item da loja | Lazer com preço e duração (jogar 1 h, filme 2 h) | − preço na compra |
+| Recompensa avulsa | Item da loja só com preço, sem tempo (um tênis, dormir até mais tarde) | − preço no resgate |
 | Inventário | Itens comprados e ainda não usados | nenhum (já foi pago) |
 | Sessão (timer) | Uso de um item, com início, fim, pausa | nenhum |
 | Lançamento | Registro imutável de cada evento acima | soma = saldo |
@@ -92,22 +94,25 @@ Tudo gira em torno de um livro-caixa: cada ação vira um lançamento imutável,
 
 - **R1 — Moeda.** Valores em reais fictícios, guardados como inteiros em centavos. A interface mostra "R$ 18".
 - **R2 — O usuário define os preços.** Nome, descrição, tipo (+/−), valor e duração estimada são dele, assim como o hábito, o bônus e o aumento por sequência. Mudar qualquer um deles não altera lançamentos antigos: cada lançamento guarda uma cópia do nome e do valor de fato pago ou cobrado.
-- **R3 — Saldo pode ficar negativo** só por atividades negativas. Compras exigem saldo ≥ preço.
+- **R3 — Saldo pode ficar negativo** por atividades negativas, por tarefas do dia não feitas e ao desfazer um ganho já gasto. Compras exigem saldo ≥ preço.
 - **R4 — Comprar = pagar na hora.** Na compra o app pergunta: "Usar agora" (inicia o timer) ou "Guardar no inventário". As duas debitam o preço.
 - **R5 — Um timer por vez.** Com uma sessão ativa, "Usar agora" fica bloqueado; só é possível guardar.
 - **R6 — Encerrar antes não devolve dinheiro.** O tempo registrado é o tempo realmente usado.
 - **R7 — Pausar** congela o tempo restante; retomar recalcula o fim. **Guardar o resto para depois** encerra a sessão como em R6 (o tempo usado conta, sem reembolso) e devolve ao inventário um item com os minutos inteiros que faltam, para começar de novo quando quiser, em qualquer aparelho.
-- **R8 — Desfazer.** Um registro, positivo ou negativo, pode ser desfeito por 10 s (gera um lançamento de estorno, nunca apaga o original). O desfazer devolve a sequência da positiva quando o dia fica sem registro, volta um passo na escalada da negativa (a não ser que o custo tenha sido zerado depois) e estorna o bônus de hábito ou de missão que deixou de valer; batida a meta de novo no dia, o bônus volta a ser pago. Compras não se desfazem.
+- **R8 — Desfazer.** Um registro, positivo ou negativo, pode ser desfeito no aviso dele, por 10 s, ou depois, pelo Histórico, com confirmação que mostra o saldo antes e depois. Gera um lançamento de estorno no dia em que se desfaz, e nunca apaga o original. Corrige os totais do dia do registro (e, com eles, a meta da semana e os gráficos), refaz a sequência da positiva quando o dia fica sem registro (no meio da sequência, sobram os dias que vieram depois, e o que eles já pagaram não muda), volta um passo na escalada da negativa (a não ser que o custo tenha sido zerado depois) e estorna o bônus de hábito ou de missão que deixou de valer; batida a meta de novo no dia, o bônus volta a ser pago. Se o dinheiro já foi gasto, o saldo fica negativo. Também se desfazem a tarefa do dia feita (que volta para a lista, se o dia não passou) e cada desconto dela. Bônus só saem junto com o registro. Compras não se desfazem.
 - **R9 — Tempo de lazer conta no uso**, não na compra. Item guardado não entra nas horas de lazer.
 - **R10 — Arquivar em vez de apagar.** Atividades e itens arquivados somem das listas, mas o histórico continua.
-- **R11 — Meta semanal** = soma dos ganhos de segunda a domingo, no fuso do usuário: registros positivos e bônus.
-- **R12 — Dia limpo** = dia sem nenhuma atividade negativa registrada. **Sequência** (a do Histórico) = dias seguidos com ≥ 1 atividade positiva. Bônus não contam como registro.
+- **R11 — Meta semanal** = soma dos ganhos de segunda a domingo, no fuso do usuário e com o início do dia dele (R19): registros positivos, tarefas do dia feitas e bônus.
+- **R12 — Dia limpo** = dia sem nenhuma atividade negativa registrada. **Sequência** (a do Histórico) = dias seguidos com ≥ 1 atividade positiva. Bônus não contam como registro. O desconto de uma tarefa não feita também não: o dia continua limpo. Uma tarefa feita conta como atividade positiva.
 - **R13 — Hábito diário** (só positivas). Tem meta de registros por dia (1 a 20) e um bônus em reais. O registro que atinge a meta paga o valor normal e gera **também** o bônus, em lançamento separado. O bônus sai no máximo uma vez por dia em cada atividade; registros além da meta pagam só o valor normal. O progresso zera na virada do dia, no fuso do usuário. O bônus é fixo: não cresce com a sequência. Se o dia já bateu a meta e o bônus ainda não saiu (meta reduzida no meio do dia, ou registros somados de dois aparelhos), o próximo registro o paga.
 - **R14 — Sequência positiva.** Cada atividade positiva tem o próprio "aumento por sequência" (pode ser R$ 0) e a própria contagem. Valor do dia = `valor + aumento × dias seguidos anteriores`. Ex.: R$ 100 com aumento de R$ 10 paga 100, 110, 120… Todos os registros do mesmo dia pagam o mesmo valor. Um registro no dia mantém a sequência, mesmo em hábito que não bateu a meta. Um dia inteiro sem registro faz voltar ao valor inicial.
 - **R15 — Escalada negativa.** Cada registro soma o valor inicial ao custo: `valor × (registros desde o último zeramento + 1)`. Ex.: R$ 70 custa 70, 140, 210, 280… Vale também para vários registros no mesmo dia. Não zera com o tempo: **só o usuário zera**, na própria atividade.
 - **R16 — Teto e cópia.** O valor calculado respeita o teto de R$ 10.000 por lançamento. O lançamento guarda o que foi de fato pago ou cobrado (R2); mudar valor, aumento, meta ou bônus não altera o passado.
 - **R17 — Missão do dia.** Uma por dia, com 2 atividades positivas não arquivadas, sorteadas pelo app. Com menos de 2, não há missão. O par não repete o do dia anterior quando existe outra combinação possível. Uma atividade da missão arquivada antes de a missão ser cumprida é trocada por outra; sem substituta, a missão some.
 - **R18 — Bônus da missão.** Fixo em R$ 100. A missão é cumprida quando as 2 atividades têm pelo menos 1 registro no dia (em hábitos, 1 registro basta). O bônus é pago uma vez, em lançamento separado, e se soma ao valor das atividades e ao bônus de hábito. Registros feitos no dia antes de a missão ser criada também contam. Missão não cumprida expira na virada do dia, sem penalidade.
+- **R19 — Início do dia.** O usuário escolhe no Perfil a hora em que o dia começa, de 0 h (padrão) a 12 h. Antes dela, tudo conta para o dia anterior: hábitos, sequências, missão, tarefas do dia, meta da semana e o agrupamento do Histórico. Cada lançamento guarda o dia em que contou, então mudar a hora não altera o passado.
+- **R20 — Recompensa avulsa.** Item da loja sem duração. É resgatada na hora pelo preço, quantas vezes quiser, com a mesma exigência de saldo (R3). Não tem timer, não vai para o inventário, não conta como tempo de lazer e não entra no "guardar o resto".
+- **R21 — Tarefa do dia.** Avulsa, criada para hoje, com nome, valor e duração. Feita no dia, paga o valor, sem sequência nem bônus. Cada dia que termina sem ela feita desconta o mesmo valor, em um lançamento próprio que conta no dia que passou. Ela continua na lista, como atrasada, até ser concluída (só para de descontar, sem ganhar) ou excluída. Como não há servidor, os descontos são lançados quando o app é aberto, um por dia que passou, e uma vez só mesmo com dois aparelhos.
 
 **Exemplo no histórico** — escovar os dentes: R$ 50, 3 vezes por dia, bônus de R$ 50, aumento de sequência R$ 0.
 
@@ -120,7 +125,7 @@ Tudo gira em torno de um livro-caixa: cada ação vira um lançamento imutável,
 
 ## Requisitos funcionais
 
-São 60 requisitos em 13 módulos. P0 = necessário para começar a usar, P1 = antes de as duas pessoas adotarem de vez, P2 = quando der. A coluna Fase liga cada item ao roadmap. Login com Apple saiu do escopo, porque não há app iOS.
+São 70 requisitos em 14 módulos. P0 = necessário para começar a usar, P1 = antes de as duas pessoas adotarem de vez, P2 = quando der. A coluna Fase liga cada item ao roadmap. Login com Apple saiu do escopo, porque não há app iOS.
 
 | ID | Requisito | Critério de aceite | Prioridade | Fase |
 | --- | --- | --- | --- | --- |
@@ -142,13 +147,19 @@ São 60 requisitos em 13 módulos. P0 = necessário para começar a usar, P1 = a
 | ACT-05 | Desfazer registro por 10 s | Gera estorno; saldo volta | P1 | F4 |
 | ACT-06 | Reordenar atividades | Ordem salva e igual em todos os aparelhos | P2 | F5 |
 | ACT-07 | Resumo do dia no topo | Ganhos de hoje, perdas de hoje, quantidade feita | P0 | F1 |
+| ACT-08 | Lista em grade na web | Em telas largas, seções recolhíveis (hábitos, ganham, custam) com 2 ou 3 cartões por linha | P2 | F9 |
 | HAB-01 | Marcar uma atividade positiva como hábito diário | "É um hábito diário?"; se marcado, "Quantas vezes por dia?" (1 a 20) e "Bônus ao completar", os dois obrigatórios | P1 | F6 |
 | HAB-02 | Progresso do hábito no cartão | Registros do dia sobre a meta ("2 de 3") e estado "completo" | P1 | F6 |
 | HAB-03 | Bônus de hábito completo | Lançamento próprio, identificado como bônus no histórico, com aviso na tela ao ser pago; uma vez por dia em cada atividade | P1 | F6 |
+| HAB-04 | Lembretes do hábito | Liga no formulário, com um horário para cada vez do dia; notificação local no Android, que não toca se aquela vez já foi feita; refeitos ao editar, arquivar ou registrar | P2 | F9 |
 | SEQ-01 | Aumento por dia de sequência | Campo próprio de cada atividade positiva, sugestão inicial R$ 10, aceita R$ 0 | P1 | F6 |
 | SEQ-02 | Valor do próximo toque no cartão | O cartão mostra o que o toque vai pagar ou cobrar | P1 | F6 |
 | SEQ-03 | Contagens no cartão | Positiva: dias de sequência; negativa: registros desde o zeramento | P1 | F6 |
 | SEQ-04 | "Zerar custo" na negativa | Com confirmação; o próximo registro volta ao valor inicial e o histórico não muda | P1 | F6 |
+| TASK-01 | Criar tarefa do dia | Terceira opção do seletor em "Nova atividade"; nome, valor e duração, para hoje | P2 | F9 |
+| TASK-02 | Tarefas no topo das Atividades | Atrasadas primeiro e com visual distinto, dizendo quanto já descontaram | P2 | F9 |
+| TASK-03 | Desconto por dia sem fazer | Um lançamento por dia que passou, uma vez só entre aparelhos, com aviso ao abrir o app | P2 | F9 |
+| TASK-04 | Concluir, editar e excluir | No dia, paga e pode ser desfeita; com atraso, só para de descontar; excluir pede confirmação | P2 | F9 |
 | MIS-01 | Missão diária criada pelo app | 2 positivas sorteadas por conta e data, iguais no Android e na web; não repete o par do dia anterior se houver outro | P1 | F7 |
 | MIS-02 | Cartão "Missão do dia" | No topo de Atividades, com as 2 atividades, o que já foi feito e o bônus | P1 | F7 |
 | MIS-03 | Bônus da missão | R$ 100 em lançamento próprio, uma vez por dia, com aviso na tela ao ser pago | P1 | F7 |
@@ -157,8 +168,10 @@ São 60 requisitos em 13 módulos. P0 = necessário para começar a usar, P1 = a
 | SHOP-02 | Comprar item | Bloqueado se saldo < preço, mostrando quanto falta | P0 | F1 |
 | SHOP-03 | Escolher "Usar agora" ou "Guardar" na compra | Modal com as duas opções; "Usar agora" bloqueado se há timer ativo | P0 | F2 |
 | SHOP-04 | Recibo "Tá pago." | Mostra item, duração, valor, saldo restante e status | P1 | F2 |
+| SHOP-05 | Recompensas avulsas | Seletor de tipo no topo do formulário (Por tempo / Avulsa); a loja tem as seções "Lazer à venda" e "Resgate de recompensas" | P2 | F9 |
 | INV-01 | Listar itens guardados | Ordem da compra mais recente; data e valor pago | P0 | F2 |
 | INV-02 | Começar item guardado | Inicia o timer e tira o item do inventário | P0 | F2 |
+| INV-03 | Recompensas resgatadas | Lista na aba Inventário, da mais nova à mais antiga, com paginação | P2 | F9 |
 | TMR-01 | Timer com contagem regressiva | Sobrevive a fechar o app (calculado por horário de fim, não por contagem local) | P0 | F2 |
 | TMR-02 | Pausar e retomar | Fim recalculado; avisos reagendados nos aparelhos | P0 | F2 |
 | TMR-03 | Encerrar antes | Registra minutos realmente usados; sem reembolso; avisos cancelados | P0 | F2 |
@@ -180,10 +193,12 @@ São 60 requisitos em 13 módulos. P0 = necessário para começar a usar, P1 = a
 | HIST-06 | Mapa de constância (13 semanas) | Sequência, recorde e dias limpos | P1 | F3 |
 | HIST-07 | Rankings: tempo por atividade, por lazer, onde perdeu | Ordenados, com contagem | P1 | F3 |
 | HIST-08 | Atividade recente | Últimos lançamentos, com paginação | P0 | F1 |
+| HIST-09 | Desfazer pelo Histórico | Botão em cada registro, com confirmação que mostra o saldo antes e depois e o efeito na sequência e nos bônus | P2 | F9 |
 | PROF-01 | Nome, frase e foto | Foto recortada em círculo, reduzida para ~256 px (≤ 150 KB) e salva no Firestore; sem foto, a da conta Google ou as iniciais | P1 | F3 |
 | PROF-02 | Meta semanal e preferências de notificação | Salvas na conta, valem em todos os aparelhos | P1 | F3 |
 | PROF-03 | Exportar dados (CSV) | Todos os lançamentos do usuário | P2 | F5 |
 | PROF-04 | Modo escuro | No Perfil: Sistema (padrão), Claro ou Escuro, por aparelho; sem informação do sistema, escuro; contraste ≥ 4,5:1 nos dois temas | P2 | F5 |
+| PROF-05 | Hora em que o dia começa | No Perfil, de 0 h a 12 h; vale em todos os aparelhos e não muda os dias que já passaram | P2 | F9 |
 
 ## Requisitos não funcionais
 
@@ -253,10 +268,11 @@ Todos os dados de um usuário ficam sob `users/{uid}` no Firestore. O saldo é u
 
 | Caminho | Campos principais | Observação |
 | --- | --- | --- |
-| `users/{uid}` | `name`, `bio`, `photoURL` (da conta Google, se houver), `balance`, `weeklyGoal`, `timezone`, `notif {end, warn5, weekly, daily?, dailyHour?}`, `onboardingDone`, `deleting?` (exclusão em andamento), `createdAt` | Um por conta |
-| `users/{uid}/activities/{id}` | `name`, `description`, `kind` (`positive` \| `negative`), `value`, `minutes`, `order`, `archived`, `createdAt`; positivas: `habit? {target, bonus}`, `streakStep`, `streak? {days, lastDay}`; negativas: `penaltyCount` | Atividades +/−. Campo ausente vale como sem hábito, aumento R$ 0 e contagem zero |
-| `users/{uid}/shopItems/{id}` | `name`, `value`, `minutes`, `order`, `archived`, `createdAt` | Loja |
-| `users/{uid}/entries/{id}` | `type` (`earn` \| `loss` \| `purchase` \| `use` \| `reversal` \| `bonus`), `refId`, `name`, `value`, `minutes`, `at`, `deviceId`; em `reversal`: `reverses` e `reversedType`; em `earn` e `loss`: `base` (valor inicial) e `level` (dia da sequência ou número do registro desde o zeramento); em `bonus`: `source` (`habit` \| `mission`), no de hábito `target` e no de missão `activities` (id e nome das 2) | Livro-caixa, só criação. O bônus tem `minutes = 0`; o de hábito tem o id `habit_{activityId}_{AAAA-MM-DD}` e o de missão, `mission_{AAAA-MM-DD}` (com `_1`, `_2`… quando pago de novo depois de estornado). O estorno tem o id `undo_{lançamento}` |
+| `users/{uid}` | `name`, `bio`, `photoURL` (da conta Google, se houver), `balance`, `weeklyGoal`, `timezone`, `dayStartHour?` (R19), `notif {end, warn5, weekly, daily?, dailyHour?}`, `onboardingDone`, `deleting?` (exclusão em andamento), `createdAt` | Um por conta |
+| `users/{uid}/activities/{id}` | `name`, `description`, `kind` (`positive` \| `negative`), `value`, `minutes`, `order`, `archived`, `createdAt`; positivas: `habit? {target, bonus, reminders?}`, `streakStep`, `streak? {days, lastDay}`; negativas: `penaltyCount`, `penaltyResetAt?` | Atividades +/−. Campo ausente vale como sem hábito, aumento R$ 0 e contagem zero |
+| `users/{uid}/tasks/{id}` | `name`, `value`, `minutes`, `day`, `status` (`open` \| `done` \| `late` \| `dropped`), `openDay?` (igual a `day`, só enquanto aberta), `chargedThrough?` (último dia descontado), `createdAt` | Tarefas do dia (R21). O app lê só as abertas, ordenando por `openDay`; nunca são apagadas |
+| `users/{uid}/shopItems/{id}` | `name`, `value`, `kind?` (`timed` \| `single`), `minutes` (0 só na avulsa), `order`, `archived`, `createdAt` | Loja. Sem `kind`, é por tempo |
+| `users/{uid}/entries/{id}` | `type` (`earn` \| `loss` \| `purchase` \| `use` \| `reversal` \| `bonus` \| `penalty`), `refId`, `name`, `value`, `minutes`, `at`, `day` (o dia em que conta, R19; ausente nos antigos), `deviceId`; em `earn` de tarefa do dia: `task: true`; em `purchase` de recompensa avulsa: `redeemedAt`; em `reversal`: `reverses` e `reversedType`; em `earn` e `loss`: `base` (valor inicial) e `level` (dia da sequência ou número do registro desde o zeramento); em `bonus`: `source` (`habit` \| `mission`), no de hábito `target` e no de missão `activities` (id e nome das 2) | Livro-caixa, só criação. O bônus tem `minutes = 0`; o de hábito tem o id `habit_{activityId}_{AAAA-MM-DD}` e o de missão, `mission_{AAAA-MM-DD}` (com `_1`, `_2`… quando pago de novo depois de estornado). O estorno tem o id `undo_{lançamento}`. O desconto de tarefa (`penalty`) tem `minutes = 0` e o id `task_{tarefa}_{AAAA-MM-DD}` |
 | `users/{uid}/inventory/{id}` | `shopItemId`, `name`, `value`, `minutes`, `purchaseEntryId`, `purchasedAt`, `leftFrom?` (só no resto guardado: a duração original) | Apagado ao começar o uso |
 | `users/{uid}/state/session` | `id`, `status` (`running` \| `paused`), `itemName`, `totalMs`, `startedAt`, `endsAt`, `remainingMs`, `useEntryId`, `originDevice` | No máximo 1 sessão (R5); o `id` evita avisos duplicados no mesmo aparelho |
 | `users/{uid}/daily/{AAAA-MM-DD}` | `date`, `earned`, `lost`, `spent`, `posMin`, `negMin`, `leisureMin`, `posCount`, `negCount`, `buyCount`, `counts` (registros por atividade), `bonuses` (bônus de hábito pagos por atividade), `undone` (bônus de hábito estornados por atividade) | Agregado diário, alimenta o Histórico. O bônus soma em `earned`, sem contar registro nem tempo |
@@ -269,23 +285,27 @@ Todos os dados de um usuário ficam sob `users/{uid}` no Firestore. O saldo é u
 - **Pagar o bônus de hábito:** lote próprio, depois do registro: cria `entries/habit_{activityId}_{dia}` (`bonus`) + `balance + bônus` + `earned` e `bonuses` em `daily`. Se o dia já foi pago, o servidor recusa só este lote.
 - **Criar a missão do dia:** o app sorteia o par a partir de `uid` + data e grava `missions/{dia}` se ele ainda não existe, separado dos registros. Se outro aparelho gravou antes, o servidor recusa e vale o que está lá.
 - **Pagar o bônus da missão:** lote próprio: cria `entries/mission_{dia}` (`bonus`) + `balance + 10.000` + `earned` em `daily` + `completedAt` na missão. Se já foi pago, o servidor recusa só este lote.
-- **Zerar o custo de uma negativa:** `penaltyCount = 0`; o livro-caixa não muda.
+- **Zerar o custo de uma negativa:** `penaltyCount = 0` + `penaltyResetAt`; o livro-caixa não muda.
+- **Concluir uma tarefa no dia:** cria `entries` (`earn` com `task`) + saldo + `daily` + `status = done` na tarefa. Com atraso, só `status = late`.
+- **Descontar uma tarefa não feita:** um lote por dia que passou: cria `entries/task_{tarefa}_{dia}` (`penalty`) + `balance − valor` + `lost` no `daily` daquele dia + `chargedThrough` na tarefa. Se outro aparelho já descontou, o servidor recusa só este lote.
+- **Resgatar uma recompensa avulsa:** cria `entries` (`purchase`, com `redeemedAt` e sem minutos) + saldo + `spent` em `daily`.
 - **Comprar e guardar:** cria `entries` (`purchase`) + `balance − value` + cria `inventory`.
 - **Comprar e usar agora / começar do inventário:** cria `entries` (`use`) + grava `state/session` (+ `purchase` e saldo, se for compra).
 - **Encerrar sessão:** atualiza `minutes` do lançamento `use` para o tempo real + apaga `state/session` + `leisureMin` em `daily`.
-- **Desfazer:** cria `entries/undo_{id}` (`reversal`, com o mesmo valor, que conta ao contrário) + corrige saldo e `daily` + `streak` ou `penaltyCount` na atividade. Cada bônus estornado vai em um lote próprio; o da missão também apaga `completedAt` e soma 1 em `reversals`.
+- **Desfazer:** cria `entries/undo_{id}` (`reversal`, com o mesmo valor, que conta ao contrário) + corrige saldo e `daily` + `streak` ou `penaltyCount` na atividade. Cada bônus estornado vai em um lote próprio; o da missão também apaga `completedAt` e soma 1 em `reversals`. O de uma tarefa a reabre (no mesmo dia) ou a marca como excluída.
 - **Conferir o saldo:** pelo Perfil, o app soma todos os lançamentos e, se o saldo divergir, corrige a diferença com a confirmação do usuário.
 
 **Regras de segurança (resumo)**
 
 - Leitura e escrita só quando `request.auth.uid == uid`.
 - `entries` aceita só `create`; `update` apenas no campo `minutes` de lançamentos `use`; nunca `delete`.
-- Ao criar um lançamento, a regra confere com `getAfter()` que o saldo do usuário mudou exatamente pelo valor do lançamento (por isso cada lote tem um só lançamento que mexe no saldo), e que `value` confere com a atividade ou o item referenciado (`get()` em `refId`): nas atividades, o valor calculado por R14 e R15; nos bônus, o do hábito ou o da missão, com os registros do dia que o justificam; no estorno, o do lançamento desfeito.
+- Ao criar um lançamento, a regra confere com `getAfter()` que o saldo do usuário mudou exatamente pelo valor do lançamento (por isso cada lote tem um só lançamento que mexe no saldo), e que `value` confere com a atividade ou o item referenciado (`get()` em `refId`): nas atividades, o valor calculado por R14 e R15; nos bônus, o do hábito ou o da missão, com os registros do dia que o justificam; no estorno, o do lançamento desfeito; nas tarefas do dia, o da tarefa.
 - O documento do usuário aceita mudar o saldo sem lançamento: é o que a conferência do saldo usa.
 - `purchase` só é aceito se o saldo depois da compra for ≥ 0 (R3).
-- Campos validados por tipo e faixa: `value` inteiro entre 1 e 1.000.000 centavos, `minutes` entre 1 e 1.440 (0 no bônus), `name` com 1–60 caracteres, meta do hábito entre 1 e 20.
+- Campos validados por tipo e faixa: `value` inteiro entre 1 e 1.000.000 centavos, `minutes` entre 1 e 1.440 (0 no bônus, no desconto de tarefa e na recompensa avulsa), `name` com 1–60 caracteres, meta do hábito entre 1 e 20.
 - O bônus só é aceito com os campos dele e com o id fixo do dia: gravar o mesmo id de novo é alterar um lançamento, o que é negado.
 - A missão tem sempre bônus de R$ 100 e nunca é apagada: só se troca o par enquanto não foi cumprida, ou se grava `completedAt` junto com o lançamento do bônus. O bônus de missão precisa repetir as atividades da missão.
+- A tarefa do dia só paga se estiver aberta e sem nenhum desconto, e só desconta um dia posterior aos já descontados, com o lançamento e a tarefa no mesmo lote. As regras não conferem que dia é hoje.
 - `avatar/current` só para o próprio usuário, com `data` limitado a ~200 mil caracteres.
 
 As regras completas estão em [`firestore.rules`](../firebase/firestore.rules). Com dinheiro fictício, elas protegem sobretudo contra erro de programação, não contra ataque; o essencial é o acesso só ao próprio `uid`, que mantém os dados isolados mesmo com o cadastro aberto.
@@ -313,6 +333,10 @@ O timer é guardado como horário de fim, não como contagem, então o tempo res
 **Limitação aceita (F4).** Como o servidor confere o preço, um registro ou uma compra feitos sem internet são recusados se, antes de sincronizar, outro aparelho mudar o valor da atividade ou do item, zerar o custo de uma negativa que ficaria acima do próximo nível, ou gastar o saldo da compra. O app avisa e desfaz a mudança local.
 
 **Limitação aceita (F6).** Dois aparelhos sem internet podem pagar ou cobrar o mesmo nível de sequência ou de escalada, e o que sincronizar por último define a sequência salva. O bônus de hábito e o da missão não se repetem.
+
+**Lembretes dos hábitos (F9).** Também são notificações locais, agendadas por cada celular Android a partir dos hábitos da conta. O horário de uma vez já feita hoje é trocado por avisos com data para os 7 dias seguintes, e o app volta ao aviso que se repete ao ser aberto. Se o hábito for feito em outro aparelho e o celular não abrir o app, ele ainda avisa. Os horários são os do aparelho.
+
+**Limitação aceita (F9).** O desconto das tarefas do dia sai quando algum aparelho abre o app depois da virada; até lá, o saldo na tela ainda não o mostra. Uma tarefa concluída sem internet e só sincronizada depois de outro aparelho ter descontado o dia é recusada, e o desconto pode ser desfeito pelo Histórico.
 
 **Limitação aceita.** Se o timer começar na web e o celular não abrir o app depois disso, o celular não avisa. Para quem usa o timer principalmente no celular, isso não muda nada. Se um dia for preciso aviso entre aparelhos com tudo fechado, a solução é o plano Blaze com Cloud Functions, Cloud Tasks e FCM.
 
@@ -354,6 +378,7 @@ O MVP (F1) vem antes do timer de propósito: o livro-caixa precisa estar sólido
 | F7 | Missões diárias | Missão sorteada por dia, cartão e bônus pago uma vez | MIS-01 a 04 | Hábitos e sequências |
 | F4 | Polimento | Desfazer 10 s, acessibilidade, validação de saldo nas regras, Crashlytics, ícone, ajustes pelo uso | ACT-05 | Todas as anteriores |
 | F5 | Extras | Resumo semanal, widget e notificação fixa do timer no Android, reordenar, refazer onboarding, exportar CSV, excluir conta | NOTIF-04, 05, ACT-06, ONB-06, PROF-03 | Uso diário |
+| F9 | Melhorias anotadas | Desfazer pelo Histórico, lembretes de hábitos, tarefas do dia, início do dia, recompensas avulsas, lista em grade na web, contraste da meta e botões de formulário | ACT-08, HAB-04, TASK-01 a 04, SHOP-05, INV-03, HIST-09, PROF-05 | Uso diário |
 
 ## Riscos e decisões
 
@@ -376,7 +401,7 @@ O maior risco é as duas pessoas pararem de registrar; o técnico é a confiabil
 - [x] Contas **independentes**; nada compartilhado entre elas.
 - [x] Nome do produto: **Tá pago**.
 - [x] Nome da aba: **Atividades**.
-- [x] Registrar atividade negativa é **igual à positiva**: 1 toque, sem confirmação; o erro se corrige com o desfazer de 10 s.
+- [x] Registrar atividade negativa é **igual à positiva**: 1 toque, sem confirmação; o erro se corrige com o desfazer de 10 s ou, depois, pelo Histórico.
 - [x] **Sem iOS**: só Android (APK) e web.
 - [x] Web com **Expo** (mesmo código do Android).
 - [x] **Um projeto Firebase só** (`tapago`), sem separar dev e prod.

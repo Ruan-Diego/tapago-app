@@ -1,4 +1,4 @@
-import { activityFormSchema, type Activity, type ShopItem } from '@tapago/core';
+import { activityFormSchema, shopItemFormSchema, type Activity, type ShopItem } from '@tapago/core';
 import { encodeData, type WriteOp } from '@tapago/data/documents';
 import {
   archiveOp,
@@ -6,6 +6,7 @@ import {
   createShopItemOp,
   paths,
   purchaseOps,
+  redeemOps,
   registerActivityOps,
   updateActivityOp,
   updateShopItemOp,
@@ -33,7 +34,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 let env: RulesTestEnvironment;
 
 const at = new Date('2026-11-25T15:00:00Z');
-const context = { uid: 'ana', at, deviceId: 'web-1', timeZone: 'America/Sao_Paulo' };
+const context = {
+  uid: 'ana',
+  at,
+  deviceId: 'web-1',
+  timeZone: 'America/Sao_Paulo',
+  dayStartHour: 0,
+};
 const base = { name: 'Louça', value: 1000, minutes: 15 };
 const activity: Activity = {
   ...base,
@@ -46,7 +53,14 @@ const activity: Activity = {
   streakStep: 0,
   penaltyCount: 0,
 };
-const item: ShopItem = { ...base, id: 's1', order: 1, archived: false, createdAt: at };
+const item: ShopItem = {
+  ...base,
+  id: 's1',
+  kind: 'timed',
+  order: 1,
+  archived: false,
+  createdAt: at,
+};
 
 const activityDoc = { ...base, description: '', kind: 'positive', order: 1, archived: false };
 const entryDoc = { ...base, type: 'earn', refId: 'a1', deviceId: 'web-1', at };
@@ -155,9 +169,56 @@ describe('as escritas do app passam nas regras', () => {
     await assertSucceeds(commit(db, [createActivityOp('ana', 'a2', values, at)]));
     await assertSucceeds(commit(db, [updateActivityOp('ana', 'a2', values)]));
     await assertSucceeds(commit(db, [archiveOp(paths.activities('ana'), 'a2')]));
-    await assertSucceeds(commit(db, [createShopItemOp('ana', 's2', values, at)]));
-    await assertSucceeds(commit(db, [updateShopItemOp('ana', 's2', values)]));
+    const shop = shopItemFormSchema.parse({
+      kind: 'timed',
+      name: 'Filme',
+      value: '20',
+      minutes: '120',
+    });
+    await assertSucceeds(commit(db, [createShopItemOp('ana', 's2', shop, at)]));
+    const single = shopItemFormSchema.parse({ ...shop, kind: 'single', value: '20', minutes: '' });
+    await assertSucceeds(commit(db, [updateShopItemOp('ana', 's2', single)]));
     await assertSucceeds(commit(db, [archiveOp(paths.shopItems('ana'), 's2')]));
+  });
+});
+
+describe('recompensa avulsa (R20)', () => {
+  const single: ShopItem = { ...item, id: 'r1', kind: 'single', minutes: 0 };
+
+  beforeEach(async () => {
+    const { id, ...data } = single;
+    await env.withSecurityRulesDisabled(async (admin) => {
+      await setDoc(doc(admin.firestore(), `users/ana/shopItems/${id}`), data);
+    });
+  });
+
+  it('é resgatada sem inventário nem sessão', async () => {
+    const db = as('ana');
+    await assertSucceeds(commit(db, redeemOps(context, single, 'p1')));
+    expect((await getDoc(doc(db, 'users/ana'))).data()?.balance).toBe(0);
+  });
+
+  it('não deixa o saldo negativo (R3)', async () => {
+    const db = as('ana');
+    await commit(db, redeemOps(context, single, 'p1'));
+    await assertFails(commit(db, redeemOps(context, single, 'p2')));
+  });
+
+  it('não serve para tirar o tempo de um lazer, nem para dar tempo a uma avulsa', async () => {
+    const db = as('ana');
+    await assertFails(commit(db, redeemOps(context, { ...item, minutes: 0 }, 'p1')));
+    const ids = { entryId: 'p1', inventoryId: 'i1' };
+    await assertFails(commit(db, purchaseOps(context, { ...single, minutes: 15 }, ids)));
+  });
+
+  it('exige a marca que a põe na lista de resgatadas', async () => {
+    const db = as('ana');
+    const [entry, ...rest] = redeemOps(context, single, 'p1');
+    if (entry?.kind !== 'set') throw new Error('sem lançamento');
+    const { redeemedAt: _redeemedAt, ...data } = entry.data;
+    await assertFails(commit(db, [{ ...entry, data }, ...rest]));
+    const wrong = { ...data, redeemedAt: new Date(at.getTime() + 1) };
+    await assertFails(commit(db, [{ ...entry, data: wrong }, ...rest]));
   });
 });
 
@@ -212,6 +273,9 @@ describe('livro-caixa', () => {
     ['data como texto', { at: '2026-11-25' }],
     ['campo a mais', { extra: true }],
     ['estorno sem original', { type: 'reversal' }],
+    ['dia inválido', { day: 'ontem' }],
+    ['marca de tarefa sem tarefa', { task: true, day: '2026-11-25' }],
+    ['resgate que não é compra', { minutes: 0, redeemedAt: at }],
     ['ganho que aponta estorno', { reverses: 'use1' }],
   ])('recusa lançamento com %s', async (_label, change) => {
     await assertFails(earn(as('ana'), { ...entryDoc, ...change }));
@@ -251,6 +315,12 @@ describe('atividades, loja, inventário e dia', () => {
     const shop = { ...base, order: 1, archived: false, createdAt: at };
     await assertFails(setDoc(doc(db, 'users/ana/shopItems/n1'), { ...shop, value: 0 }));
     await assertFails(setDoc(doc(db, 'users/ana/shopItems/n1'), { ...shop, kind: 'positive' }));
+    // Só a recompensa avulsa, e sempre ela, fica sem duração.
+    await assertFails(setDoc(doc(db, 'users/ana/shopItems/n1'), { ...shop, kind: 'single' }));
+    await assertFails(setDoc(doc(db, 'users/ana/shopItems/n1'), { ...shop, minutes: 0 }));
+    await assertFails(
+      setDoc(doc(db, 'users/ana/shopItems/n1'), { ...shop, kind: 'timed', minutes: 0 }),
+    );
     await assertFails(setDoc(doc(db, 'users/ana/inventory/n1'), { ...base }));
   });
 

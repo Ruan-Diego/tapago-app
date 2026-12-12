@@ -44,7 +44,7 @@ let env: RulesTestEnvironment;
 const date = '2026-11-26';
 const at = new Date('2026-11-26T15:00:00Z');
 const timeZone = 'America/Sao_Paulo';
-const context = { uid: 'ana', at, deviceId: 'web-1', timeZone };
+const context = { uid: 'ana', at, deviceId: 'web-1', timeZone, dayStartHour: 0 };
 const after = (seconds: number) => ({ ...context, at: new Date(at.getTime() + seconds * 1000) });
 
 const base = { description: '', minutes: 5, order: 1, archived: false, createdAt: at };
@@ -141,11 +141,7 @@ async function register(
   const totals = await daily(db);
   const ops = registerActivityOps(when, current, entryId);
   await assertSucceeds(commit(db, ops));
-  const registration: Registration = {
-    entry: entryOf(ops),
-    previousStreak: current.streak,
-    bonuses: [],
-  };
+  const registration: Registration = { entry: entryOf(ops), bonuses: [] };
   const { habit } = current;
   const count = (totals?.counts[activityId] ?? 0) + 1;
   if (habit && count >= habit.target && (totals?.bonuses[activityId] ?? 0) === 0) {
@@ -226,7 +222,7 @@ describe('desfazer um registro (ACT-05)', () => {
   it('depois de zerar o custo, só estorna', async () => {
     const db = as('ana');
     const registration = await register(db, 'n1', 'e1');
-    await commit(db, [resetPenaltyOp('ana', 'n1')]);
+    await commit(db, [resetPenaltyOp('ana', 'n1', at)]);
     await undo(db, registration);
     expect((await activity(db, 'n1')).penaltyCount).toBe(0);
     expect(await balance(db)).toBe(0);

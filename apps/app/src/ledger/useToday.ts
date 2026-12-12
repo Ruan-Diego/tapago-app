@@ -8,9 +8,15 @@ export function deviceTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-/** O dia de hoje no fuso do usuário; vira à meia-noite mesmo com o app aberto. */
+/** A hora em que o dia do usuário começa (R19). */
+export function useDayStartHour(): number {
+  return useSession((state) => state.profile?.dayStartHour) ?? 0;
+}
+
+/** O dia de hoje no fuso do usuário; vira na hora escolhida mesmo com o app aberto. */
 export function useToday(): string {
   const timeZone = useSession((state) => state.profile?.timezone) ?? deviceTimeZone();
+  const dayStartHour = useDayStartHour();
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -24,5 +30,5 @@ export function useToday(): string {
     };
   }, []);
 
-  return dayKey(now, timeZone);
+  return dayKey(now, timeZone, dayStartHour);
 }

@@ -16,7 +16,7 @@ import {
   type Mission,
 } from './ledger';
 import { dailiesFromEntries } from './stats';
-import { undoPlan, type Registration, type UndoState } from './undo';
+import { streakWithout, undoPlan, type Registration, type UndoState } from './undo';
 
 const timeZone = 'America/Sao_Paulo';
 const at = new Date('2026-11-26T15:00:00Z');
@@ -70,7 +70,6 @@ const mission: Mission = {
 
 const registration = (change: Partial<Registration> = {}): Registration => ({
   entry: earn,
-  previousStreak: yesterday,
   bonuses: [],
   ...change,
 });
@@ -117,19 +116,52 @@ describe('estorno (R8)', () => {
   });
 });
 
+describe('sequência sem um dos dias', () => {
+  const streak = { days: 3, lastDay: '2026-11-26' };
+
+  it.each([
+    ['o último', '2026-11-26', { days: 2, lastDay: '2026-11-25' }],
+    ['o do meio', '2026-11-25', { days: 1, lastDay: '2026-11-26' }],
+    ['o primeiro', '2026-11-24', { days: 2, lastDay: '2026-11-26' }],
+    ['um de antes', '2026-11-23', undefined],
+    ['um de depois', '2026-11-27', undefined],
+  ])('%s', (_label, day, expected) => {
+    expect(streakWithout(streak, day)).toEqual(expected);
+  });
+
+  it('acaba quando só tinha aquele dia', () => {
+    expect(streakWithout({ days: 1, lastDay: date }, date)).toBeNull();
+  });
+});
+
 describe('plano do desfazer', () => {
   it('devolve a sequência de antes quando o dia fica sem registro', () => {
     expect(undoPlan(registration(), state(1)).streak).toEqual(yesterday);
-    expect(undoPlan(registration({ previousStreak: undefined }), state(1)).streak).toBeNull();
+    const first = activity({ streak: { days: 1, lastDay: date } });
+    expect(undoPlan(registration(), state(1, { activity: first })).streak).toBeNull();
   });
 
   it('mantém a sequência se ainda há registro no dia', () => {
     expect(undoPlan(registration(), state(2)).streak).toBeUndefined();
   });
 
-  it('não mexe em uma sequência que já passou para outro dia', () => {
+  it('dias depois, a sequência fica só com o que veio depois do dia desfeito', () => {
     const moved = activity({ streak: { days: 4, lastDay: '2026-11-27' } });
-    expect(undoPlan(registration(), state(1, { activity: moved })).streak).toBeUndefined();
+    expect(undoPlan(registration(), state(1, { activity: moved })).streak).toEqual({
+      days: 1,
+      lastDay: '2026-11-27',
+    });
+  });
+
+  it('não mexe em uma sequência que começou depois do dia desfeito', () => {
+    const other = activity({ streak: { days: 2, lastDay: '2026-11-30' } });
+    expect(undoPlan(registration(), state(1, { activity: other })).streak).toBeUndefined();
+  });
+
+  it('usa o dia gravado no lançamento, e não o do relógio (R19)', () => {
+    // Feito à 1h da manhã do dia 27 com o dia começando às 3h.
+    const late: Entry = { ...earn, at: new Date('2026-11-27T04:00:00Z'), day: date };
+    expect(undoPlan(registration({ entry: late }), state(1)).streak).toEqual(yesterday);
   });
 
   it.each([
@@ -140,6 +172,17 @@ describe('plano do desfazer', () => {
     const negative = activity({ kind: 'negative', penaltyCount });
     const plan = undoPlan(registration({ entry: loss }), state(1, { activity: negative }));
     expect(plan).toEqual({ revertPenalty: reverts, bonuses: [] });
+  });
+
+  it('na negativa zerada depois do registro, a contagem nova fica como está', () => {
+    const change = { kind: 'negative' as const, penaltyCount: 5 };
+    const plan = (penaltyResetAt: Date) =>
+      undoPlan(
+        registration({ entry: loss }),
+        state(1, { activity: activity({ ...change, penaltyResetAt }) }),
+      );
+    expect(plan(new Date(at.getTime() + 1)).revertPenalty).toBe(false);
+    expect(plan(new Date(at.getTime() - 1)).revertPenalty).toBe(true);
   });
 
   it('estorna o bônus de hábito que o registro pagou', () => {

@@ -7,7 +7,7 @@ Baseado em [`PRD.md`](PRD.md) e no protótipo em [`design/`](../design/README.md
 0. [Decisões fechadas](#0-decisões-fechadas)
 1. [Protocolo de execução (leia antes de qualquer fase)](#1-protocolo-de-execução)
 2. [Visão geral das fases](#2-visão-geral-das-fases)
-3. [Fases detalhadas (F0 a F8)](#3-fases-detalhadas)
+3. [Fases detalhadas (F0 a F9)](#3-fases-detalhadas)
 4. [🧑 Intervenção humana](#4--intervenção-humana)
 5. [Registro de progresso](#5-registro-de-progresso)
 
@@ -118,8 +118,9 @@ Cerca de 12 semanas do zero ao uso diário, com o MVP em uso a partir da semana 
 | F8 | Animações e visual (UX/UI) | 1 semana | Troca de abas com a gota de vidro no Android e na web, fluida e aprovada pelo usuário | ANIM-01–05 |
 | F4 | Polimento | 1 semana | 1 mês de uso diário sem travar | ACT-05 + não funcionais |
 | F5 | Extras | quando der | Prioridade pelo uso real | NOTIF-04–05, ACT-06, ONB-06, PROF-03, AUTH-05 (excluir) |
+| F9 | Melhorias anotadas | quando der | As melhorias de [`MELHORIAS.md`](MELHORIAS.md) funcionando nos 2 celulares e na web | ACT-08, HAB-04, TASK-01–04, SHOP-05, INV-03, HIST-09, PROF-05 |
 
-**Ordem de execução:** F0 → F1 → F2 → F3 → **F6 → F7 → F8** → F4 → F5. A tabela está nessa ordem; F6, F7 e F8 entraram depois, e os números evitam renumerar as outras fases.
+**Ordem de execução:** F0 → F1 → F2 → F3 → **F6 → F7 → F8** → F4 → F5 → F9. A tabela está nessa ordem; F6, F7 e F8 entraram depois, e os números evitam renumerar as outras fases.
 
 - O livro-caixa (F1) fica sólido antes de sessão e notificação (F2).
 - F6 vem antes de F7, que usa o lançamento de bônus criado nela.
@@ -483,6 +484,23 @@ Cerca de 12 semanas do zero ao uso diário, com o MVP em uso a partir da semana 
 
 ---
 
+### F9 · Melhorias anotadas
+
+**Objetivo:** as ideias anotadas durante o uso em [`MELHORIAS.md`](MELHORIAS.md), menos a assinatura paga, que depende de decisões do usuário (o que é pago, preço e provedor) e de um servidor, que o plano Spark não tem.
+
+- [x] Contraste da barra da meta da semana no modo escuro (≥ 3:1)
+- [x] Atividades em grade e seções recolhíveis na web larga (ACT-08)
+- [x] Desfazer pelo Histórico (HIST-09, R8)
+- [x] Lembretes dos hábitos diários (HAB-04)
+- [x] Tarefas do dia (TASK-01 a 04, R21)
+- [x] Hora em que o dia começa (PROF-05, R19)
+- [x] Recompensas avulsas na loja e no Inventário (SHOP-05, INV-03, R20)
+- [x] Botão principal dos formulários cinza até os obrigatórios serem preenchidos, e verde depois
+
+**Critério de saída:** as melhorias funcionando nos 2 celulares e na web (HUM-19).
+
+---
+
 ## 4. 🧑 Intervenção humana
 
 Ações que só você pode fazer: exigem login em contas, aceite de termos, aparelho físico ou decisão de produto. O agente **não espera** por elas no meio da fase (ver [1.1](#11-uma-fase-inteira-sem-pausa)); o ideal é fazê-las **antes** de pedir para a fase começar. O que faltar aparece como pendência no relatório final.
@@ -554,6 +572,13 @@ As decisões de produto já foram tomadas (ver [aba 0](#0-decisões-fechadas)). 
 | HUM-13 | Antes | Escolher quais extras entram e em que ordem | Chat | [x] |
 | HUM-18 | Depois | Instalar o APK novo nos 2 celulares (módulo nativo novo e `expo-sharing`). Testar: guardar o resto de um lazer e começá-lo de novo; resumo semanal e lembrete diário; timer na notificação fixa com o app fechado; adicionar o widget; reordenar; refazer a configuração; exportar o CSV no celular e na web; excluir uma conta **de teste**; modo escuro (Sistema, Claro e Escuro) nos celulares e na web | Aparelhos | [ ] |
 
+### F9 · Melhorias anotadas
+
+| ID | Quando | Ação | Onde | Feito |
+| --- | --- | --- | --- | --- |
+| HUM-19 | Depois | Instalar o APK novo nos 2 celulares **antes de usar** (a versão antiga não lê o desconto de tarefa nem a recompensa avulsa). Testar: lembretes de um hábito com o app fechado; uma tarefa do dia feita e outra deixada para o dia seguinte; mudar a hora do início do dia; resgatar uma recompensa; desfazer pelo Histórico; a lista de atividades na web | Aparelhos | [ ] |
+| HUM-20 | Antes | Para a assinatura paga: decidir o que fica grátis, o preço, o período de teste e o provedor, e se o projeto pode sair do Spark (a validação do pagamento precisa de um servidor) | Chat | [ ] |
+
 ### Recorrente
 
 | Quando | Ação |
@@ -579,6 +604,7 @@ Atualizado pelo agente no início e no fim de cada fase.
 | F8 | código pronto (falta a validação humana) | 26/11/2026 | | |
 | F4 | concluída (cotas conferidas, feedback entregue com a F5; HUM-12 dispensado) | 26/11/2026 | 26/11/2026 | 1a49051 |
 | F5 | código pronto (falta a validação humana, HUM-18) | 26/11/2026 | | |
+| F9 | código pronto (falta a validação humana, HUM-19) | 12/12/2026 | | |
 
 **Decisões tomadas pelo agente**
 
@@ -671,6 +697,16 @@ Atualizado pelo agente no início e no fim de cada fase.
 - F5 · `userInterfaceStyle: 'automatic'` no `app.config.ts`, para o Android informar o tema do sistema: exige o APK novo (num APK antigo, "Sistema" vira sempre claro). O fundo da janela do Android segue o tema (`expo-system-ui`).
 - F5 · Teste de regras confirmou que um lote de 400 exclusões, cada uma conferindo a marca com `get()`, passa no emulador (as leituras repetidas do mesmo documento contam uma vez).
 - Correção (uso real no Android, 26/11/2026): toda escrita do celular com soma (registrar atividade, comprar, encerrar, guardar o resto) era desfeita. O React Native Firebase manda o `increment()` ao Android como double, e um inteiro somado a um double vira double, que as regras (`is int`) recusam. Corrigido com um patch no SDK (`patches/`, via `patchedDependencies` do pnpm) que soma inteiros como long, igual ao SDK da web. Exige APK novo. Ao atualizar o `@react-native-firebase/firestore`, refazer ou conferir o patch.
+- F9 · Início do dia: `dayKey` recebe a hora de início (contas antigas, 0 h) e cada lançamento passou a guardar `day`. Os antigos, sem o campo, contam pelo fuso, à meia-noite. Ao mudar a hora, só o "hoje" muda: entre a meia-noite e a hora nova, o dia volta a ser o anterior.
+- F9 · Desfazer pelo Histórico: o mesmo estorno do aviso de 10 s, lendo do servidor (ou do cache) o dia, a missão e os bônus daquele registro. Sem conseguir ler, avisa e não grava nada. A sequência é refeita a partir do dia desfeito, e não de uma cópia guardada. Zerar o custo passou a gravar `penaltyResetAt`, para o desfazer de um registro anterior não mexer na contagem nova.
+- F9 · Compras e bônus não têm botão de desfazer: o lazer pode já ter sido usado, e o bônus depende do registro.
+- F9 · Tarefa do dia: feita com atraso só para de descontar; desconta sem limite de dias até ser concluída ou excluída; excluir não devolve o que já saiu (cada desconto pode ser desfeito no Histórico). O desconto não estraga o "dia limpo", que é dos deslizes.
+- F9 · O desconto é lançado pelo app, um lote por dia, com id fixo. Com a lista ainda vinda do cache, o app espera 5 s pelo servidor antes de descontar.
+- F9 · As tarefas abertas e as recompensas resgatadas são lidas ordenando por um campo que só elas têm (`openDay`, `redeemedAt`): nenhum índice novo.
+- F9 · Recompensa avulsa: `kind` no item (ausente = por tempo) e compra com `minutes = 0`. O tipo pode ser trocado na edição. Fora do "guardar o resto", porque não há tempo a guardar.
+- F9 · Lembretes dos hábitos: `reminders` dentro de `habit`, um horário por vez do dia, com sugestões espalhadas das 8 h às 21 h. Aviso diário do sistema; a vez já feita hoje vira 7 avisos com data, refeitos quando o app abre. No canal "Resumo e lembretes". Na web, o formulário diz que chega no celular.
+- F9 · Barra da meta: tokens `progress` e `progressTrack`, com contraste ≥ 3:1 coberto por teste nos dois temas. No claro, as cores não mudaram.
+- F9 · `Button` com `accent` fica cinza quando desabilitado. Os formulários só conferem se os campos obrigatórios têm texto; a validação continua ao salvar.
 
 **Pendências humanas em aberto**
 
@@ -694,3 +730,6 @@ Atualizado pelo agente no início e no fim de cada fase.
 - HUM-10: Crashlytics ativo e funcionando, segundo o usuário (26/11/2026).
 - F5: publicar regras e web juntas (push na `main`): sem as regras novas, guardar o resto, o lembrete diário e excluir a conta são recusados. Instalar um APK novo nos 2 celulares (módulo nativo e `expo-sharing`). Foi testada com lint, tipos e testes (unitários e de regras no emulador); as telas (inclusive o modo escuro) não foram abertas em aparelho nem no navegador, e o módulo nativo só foi conferido se compila (o APK local compilou).
 - HUM-18: testar os extras da F5 nos 2 celulares e na web. Excluir conta só com uma conta de teste.
+- F9: publicar regras e web juntas (push na `main`): com as regras antigas, a web nova não consegue registrar, porque os lançamentos têm o campo `day`. Instalar um APK novo nos 2 celulares antes de usar as tarefas e as recompensas avulsas. Foi testada na web (build de produção, temas claro e escuro, larguras de computador e de celular) contra o emulador, com testes unitários e de regras. O pacote Android compila, mas o APK não foi gerado, e os lembretes não foram testados em aparelho.
+- HUM-19: testar as melhorias da F9 nos 2 celulares e na web.
+- HUM-20: decisões da assinatura paga (item 5 de `MELHORIAS.md`).

@@ -40,9 +40,16 @@ let env: RulesTestEnvironment;
 
 const at = new Date('2026-11-25T15:00:00Z');
 const later = (minutes: number) => new Date(at.getTime() + minutes * MINUTE_MS);
-const context = { uid: 'ana', at, deviceId: 'web-1', timeZone: 'America/Sao_Paulo' };
+const context = {
+  uid: 'ana',
+  at,
+  deviceId: 'web-1',
+  timeZone: 'America/Sao_Paulo',
+  dayStartHour: 0,
+};
 const item: ShopItem = {
   id: 's1',
+  kind: 'timed',
   name: 'Jogar 1 hora',
   value: 2000,
   minutes: 60,
@@ -149,9 +156,7 @@ describe('as escritas do timer passam nas regras', () => {
       commit(db, [changeSessionOp('ana', paused, resumeChange(paused, later(30)))]),
     );
 
-    await assertSucceeds(
-      commit(db, finishSessionOps('ana', await currentSession(db), 25, context.timeZone)),
-    );
+    await assertSucceeds(commit(db, finishSessionOps(context, await currentSession(db), 25)));
     expect(await read(db, 'users/ana/entries/u1')).toMatchObject({ minutes: 25 });
     expect(await read(db, 'users/ana/daily/2026-11-25')).toMatchObject({ leisureMin: 25 });
     expect(await read(db, paths.session('ana'))).toBeUndefined();
@@ -162,9 +167,7 @@ describe('as escritas do timer passam nas regras', () => {
   it('encerrar com a duração completa', async () => {
     const db = as('ana');
     await commit(db, useNow('1'));
-    await assertSucceeds(
-      commit(db, finishSessionOps('ana', await currentSession(db), 60, context.timeZone)),
-    );
+    await assertSucceeds(commit(db, finishSessionOps(context, await currentSession(db), 60)));
   });
 });
 
@@ -194,9 +197,9 @@ describe('aparelho desatualizado', () => {
     const db = as('ana');
     await commit(db, useNow('1'));
     const session = await currentSession(db);
-    await commit(db, finishSessionOps('ana', session, 60, context.timeZone));
+    await commit(db, finishSessionOps(context, session, 60));
 
-    await assertFails(commit(db, finishSessionOps('ana', session, 60, context.timeZone)));
+    await assertFails(commit(db, finishSessionOps(context, session, 60)));
     expect(await read(db, 'users/ana/daily/2026-11-25')).toMatchObject({ leisureMin: 60 });
   });
 
@@ -204,10 +207,10 @@ describe('aparelho desatualizado', () => {
     const db = as('ana');
     await commit(db, useNow('1'));
     const old = await currentSession(db);
-    await commit(db, finishSessionOps('ana', old, 10, context.timeZone));
+    await commit(db, finishSessionOps(context, old, 10));
     await commit(db, useNow('2'));
 
-    await assertFails(commit(db, finishSessionOps('ana', old, 60, context.timeZone)));
+    await assertFails(commit(db, finishSessionOps(context, old, 60)));
     await assertFails(commit(db, [changeSessionOp('ana', old, pauseChange(old, later(5)))]));
     expect(await currentSession(db)).toMatchObject({ id: 's2', status: 'running' });
   });
@@ -216,7 +219,7 @@ describe('aparelho desatualizado', () => {
     const db = as('ana');
     await commit(db, useNow('1'));
     const session = await currentSession(db);
-    await commit(db, finishSessionOps('ana', session, 10, context.timeZone));
+    await commit(db, finishSessionOps(context, session, 10));
     await assertFails(
       commit(db, [changeSessionOp('ana', session, pauseChange(session, later(5)))]),
     );
@@ -225,7 +228,7 @@ describe('aparelho desatualizado', () => {
   it('não começa de novo um item já usado', async () => {
     const db = as('ana');
     await commit(db, startStored('1'));
-    await commit(db, finishSessionOps('ana', await currentSession(db), 60, context.timeZone));
+    await commit(db, finishSessionOps(context, await currentSession(db), 60));
     await assertFails(commit(db, startStored('2')));
   });
 });
@@ -292,8 +295,8 @@ describe('campos da sessão', () => {
     await create(db, {});
     await assertFails(updateDoc(doc(db, 'users/ana/entries/u1'), { minutes: 1 }));
     const session = await currentSession(db);
-    await assertFails(commit(db, finishSessionOps('ana', session, 0, context.timeZone)));
-    await assertFails(commit(db, finishSessionOps('ana', session, 1441, context.timeZone)));
+    await assertFails(commit(db, finishSessionOps(context, session, 0)));
+    await assertFails(commit(db, finishSessionOps(context, session, 1441)));
   });
 
   it('outro uid não lê nem mexe', async () => {

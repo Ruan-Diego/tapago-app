@@ -43,6 +43,7 @@ import { summaryCards } from '@/history/summary';
 import { useAllDailies } from '@/history/useAllDailies';
 import { usePeriodEntries } from '@/history/usePeriodEntries';
 import { useRecentEntries } from '@/history/useRecentEntries';
+import { canRevert, revertEntry } from '@/ledger/reversal';
 import { useLedger } from '@/ledger/store';
 import { deviceTimeZone, useToday } from '@/ledger/useToday';
 import { PageHeading } from '@/navigation/PageHeading';
@@ -218,6 +219,7 @@ export default function History() {
               today={today}
               timeZone={timeZone}
               undone={undone.has(entry.id)}
+              onRevert={canRevert(entry) ? (target) => void revertEntry(target) : undefined}
             />
           </Appear>
         ))}

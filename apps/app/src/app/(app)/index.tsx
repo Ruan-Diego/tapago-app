@@ -6,6 +6,7 @@ import {
   weeklyProgress,
   type Activity,
   type ActivityKind,
+  type Task,
 } from '@tapago/core';
 import {
   Button,
@@ -25,6 +26,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { ActivityCard } from '@/activities/ActivityCard';
+import { ActivitySections, numberLabel } from '@/activities/ActivitySections';
 import { ActivitySheet } from '@/activities/ActivitySheet';
 import { ReorderRow } from '@/activities/ReorderRow';
 import { moveActivity, registerActivity, resetPenalty } from '@/ledger/actions';
@@ -34,6 +36,8 @@ import { MissionCard } from '@/missions/MissionCard';
 import { Screen } from '@/navigation/Screen';
 import { useDisplayName } from '@/profile/useDisplayName';
 import { useSession } from '@/session/store';
+import { TaskList } from '@/tasks/TaskList';
+import { TaskSheet } from '@/tasks/TaskSheet';
 
 const SECTIONS: { kind: ActivityKind; title: string; hint: string; empty: string }[] = [
   {
@@ -50,15 +54,20 @@ const SECTIONS: { kind: ActivityKind; title: string; hint: string; empty: string
   },
 ];
 
-/** "01", "02"… nas positivas; "−01", "−02"… nas negativas. */
-function numberLabel(kind: ActivityKind, index: number): string {
-  return `${kind === 'negative' ? '−' : ''}${String(index + 1).padStart(2, '0')}`;
-}
-
 function greeting(date: Date): string {
   const hour = date.getHours();
   if (hour < 12) return 'Bom dia';
   return hour < 18 ? 'Boa tarde' : 'Boa noite';
+}
+
+/** A data do dia que está valendo: antes de ele virar (R19), ainda é a de ontem. */
+function dateLabel(today: string): string {
+  return new Date(`${today}T00:00:00Z`).toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  });
 }
 
 export default function Activities() {
@@ -68,10 +77,12 @@ export default function Activities() {
   const activities = useLedger((state) => state.activities);
   const dailies = useLedger((state) => state.dailies);
   const missions = useLedger((state) => state.missions);
+  const tasks = useLedger((state) => state.tasks);
   const today = useToday();
   const firstName = useDisplayName().split(/\s+/)[0];
   /** `'new'` ao criar; a atividade ao editar. */
   const [editing, setEditing] = useState<Activity | 'new' | null>(null);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
   /** Modo de ordenar (ACT-06): as setas trocam os cartões de lugar. */
   const [ordering, setOrdering] = useState(false);
 
@@ -89,6 +100,9 @@ export default function Activities() {
     mission && activities && isMissionVisible(mission, activities) ? (
       <MissionCard mission={mission} activities={activities} counts={todayTotals.counts} />
     ) : null;
+
+  // Sem o agregado do dia, não dá para saber se o hábito completou.
+  const locked = !profile || dailies === null;
 
   const orderButton =
     active.length > 1 ? (
@@ -118,20 +132,14 @@ export default function Activities() {
         <>
           <View style={styles.wideHeader}>
             <View>
-              <Text style={styles.date}>
-                {new Date().toLocaleDateString('pt-BR', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}
-              </Text>
+              <Text style={styles.date}>{dateLabel(today)}</Text>
               <Text accessibilityRole="header" style={styles.greeting}>
                 {greeting(new Date())}, {firstName}.
               </Text>
             </View>
             <View style={styles.headerActions}>
               {orderButton}
-              <Button label="+ Nova atividade" onPress={openNew} />
+              <Button label="+ Nova atividade" variant="accent" onPress={openNew} />
             </View>
           </View>
           <View style={styles.stats}>
@@ -185,7 +193,12 @@ export default function Activities() {
             </Text>
             <View style={styles.headerActions}>
               {orderButton}
-              <PillButton label="+ Nova" onPress={openNew} />
+              <PillButton
+                label="+ Nova"
+                accessibilityLabel="Nova atividade"
+                variant="accent"
+                onPress={openNew}
+              />
             </View>
           </View>
         </>
@@ -203,49 +216,67 @@ export default function Activities() {
               </Text>
             </View>
           ) : null}
-          <View style={[styles.columns, wide && styles.columnsWide]}>
-            {SECTIONS.map((section) => {
-              const items = active.filter((activity) => activity.kind === section.kind);
-              return (
-                <View key={section.kind} style={[styles.list, wide && styles.column]}>
-                  <View style={styles.listHeader}>
-                    <Text accessibilityRole="header" style={styles.listTitle}>
-                      {section.title}
-                    </Text>
-                    <Text style={styles.hint}>
-                      {ordering ? 'use as setas para mudar a ordem' : section.hint}
-                    </Text>
+          <TaskList
+            tasks={tasks?.tasks ?? []}
+            today={today}
+            disabled={!profile}
+            wide={wide}
+            onEdit={setEditingTask}
+          />
+          {wide && !ordering ? (
+            <ActivitySections
+              activities={active}
+              today={today}
+              counts={todayTotals.counts}
+              disabled={locked}
+              onRegister={registerActivity}
+              onEdit={edit}
+              onResetPenalty={reset}
+            />
+          ) : (
+            <View style={[styles.columns, wide && styles.columnsWide]}>
+              {SECTIONS.map((section) => {
+                const items = active.filter((activity) => activity.kind === section.kind);
+                return (
+                  <View key={section.kind} style={[styles.list, wide && styles.column]}>
+                    <View style={styles.listHeader}>
+                      <Text accessibilityRole="header" style={styles.listTitle}>
+                        {section.title}
+                      </Text>
+                      <Text style={styles.hint}>
+                        {ordering ? 'use as setas para mudar a ordem' : section.hint}
+                      </Text>
+                    </View>
+                    {items.map((activity, index) => (
+                      <Appear key={activity.id}>
+                        {ordering ? (
+                          <ReorderRow
+                            activity={activity}
+                            number={numberLabel(section.kind, index)}
+                            first={index === 0}
+                            last={index === items.length - 1}
+                            onMove={(moved, direction) => moveActivity(items, moved.id, direction)}
+                          />
+                        ) : (
+                          <ActivityCard
+                            activity={activity}
+                            number={numberLabel(section.kind, index)}
+                            today={today}
+                            todayCount={todayTotals.counts[activity.id] ?? 0}
+                            disabled={locked}
+                            onRegister={registerActivity}
+                            onEdit={edit}
+                            onResetPenalty={reset}
+                          />
+                        )}
+                      </Appear>
+                    ))}
+                    {items.length === 0 ? <Text style={styles.hint}>{section.empty}</Text> : null}
                   </View>
-                  {items.map((activity, index) => (
-                    <Appear key={activity.id}>
-                      {ordering ? (
-                        <ReorderRow
-                          activity={activity}
-                          number={numberLabel(section.kind, index)}
-                          first={index === 0}
-                          last={index === items.length - 1}
-                          onMove={(moved, direction) => moveActivity(items, moved.id, direction)}
-                        />
-                      ) : (
-                        <ActivityCard
-                          activity={activity}
-                          number={numberLabel(section.kind, index)}
-                          today={today}
-                          todayCount={todayTotals.counts[activity.id] ?? 0}
-                          // Sem o agregado do dia, não dá para saber se o hábito completou.
-                          disabled={!profile || dailies === null}
-                          onRegister={registerActivity}
-                          onEdit={edit}
-                          onResetPenalty={reset}
-                        />
-                      )}
-                    </Appear>
-                  ))}
-                  {items.length === 0 ? <Text style={styles.hint}>{section.empty}</Text> : null}
-                </View>
-              );
-            })}
-          </View>
+                );
+              })}
+            </View>
+          )}
         </>
       )}
 
@@ -255,6 +286,9 @@ export default function Activities() {
           activity={editing === 'new' ? undefined : editing}
           onClose={() => setEditing(null)}
         />
+      ) : null}
+      {editingTask && uid ? (
+        <TaskSheet uid={uid} task={editingTask} onClose={() => setEditingTask(null)} />
       ) : null}
     </Screen>
   );

@@ -1,7 +1,7 @@
 import { entrySchema, type Entry } from '@tapago/core';
 
 import { backend } from './backend';
-import type { QueryResult, QuerySpec } from './documents';
+import { decodeData, type DocData, type QueryResult, type QuerySpec } from './documents';
 import { parseDocs } from './parse';
 import type { Unsubscribe } from './types';
 import { paths } from './writes';
@@ -73,6 +73,34 @@ export const entriesRepository = {
     });
     const entries = parseDocs(entrySchema, docs);
     return { entries, complete: !fromCache && entries.length === docs.length };
+  },
+
+  /** Um lançamento pelo id, ou `null` se não existe. */
+  async get(uid: string, id: string): Promise<Entry | null> {
+    const { data, exists } = await backend.getDoc(`${paths.entries(uid)}/${id}`);
+    return exists ? { ...entrySchema.parse(decodeData(data as DocData)), id } : null;
+  },
+
+  /**
+   * As recompensas avulsas resgatadas, da mais nova à mais antiga (R20). Só elas têm
+   * `redeemedAt`, e ordenar por um campo deixa de fora quem não o tem: não se lê mais nada.
+   */
+  watchRedeemed(
+    uid: string,
+    limit: number,
+    onChange: (page: EntryPage) => void,
+    onError: (error: Error) => void,
+  ): Unsubscribe {
+    return backend.watchQuery(
+      {
+        path: paths.entries(uid),
+        orderBy: { field: 'redeemedAt', direction: 'desc' },
+        limit,
+      },
+      ({ docs }) =>
+        onChange({ entries: parseDocs(entrySchema, docs), hasMore: docs.length === limit }),
+      onError,
+    );
   },
 
   /** Lançamentos anteriores a `before`, lidos uma vez. */

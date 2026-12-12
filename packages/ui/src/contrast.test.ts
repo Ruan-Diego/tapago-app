@@ -61,6 +61,20 @@ describe.each(themes)('tema %s', (_name, colors, glass, worstBehind) => {
   );
 });
 
+describe('barras de progresso e gráficos (3:1)', () => {
+  const ratio = (a: string, b: string) => contrastRatio(parseHex(a), parseHex(b));
+
+  it.each(themes)('tema %s: o preenchimento se destaca do trilho e do cartão', (_name, colors) => {
+    expect(ratio(colors.progress, colors.progressTrack)).toBeGreaterThanOrEqual(3);
+    expect(ratio(colors.progress, colors.track)).toBeGreaterThanOrEqual(3);
+    expect(ratio(colors.progress, colors.white)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('no escuro, o trilho também aparece sobre o cartão', () => {
+    expect(ratio(darkColors.progressTrack, darkColors.white)).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe('escolha do tema', () => {
   it('segue o sistema por padrão', () => {
     expect(resolveScheme('system', 'light')).toBe('light');

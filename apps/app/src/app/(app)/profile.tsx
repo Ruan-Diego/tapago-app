@@ -18,6 +18,7 @@ import { showToast } from '@/ledger/toast';
 import { Screen } from '@/navigation/Screen';
 import { Avatar } from '@/profile/Avatar';
 import { BalanceCheck } from '@/profile/BalanceCheck';
+import { DayStart } from '@/profile/DayStart';
 import { DeleteAccount } from '@/profile/DeleteAccount';
 import { ExportData } from '@/profile/ExportData';
 import { NotificationPrefs } from '@/profile/NotificationPrefs';
@@ -96,6 +97,7 @@ export default function Profile() {
         <View style={[styles.column, wide && styles.columnWide]}>
           <ProfileStats dailies={dailies} />
           {uid && profile ? <NotificationPrefs uid={uid} notif={profile.notif} /> : null}
+          {uid && profile ? <DayStart uid={uid} hour={profile.dayStartHour} /> : null}
           <ThemeChoice />
           {uid ? <BalanceCheck key={uid} uid={uid} /> : null}
           {uid && profile ? (

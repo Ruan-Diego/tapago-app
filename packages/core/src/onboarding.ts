@@ -1,5 +1,5 @@
 /** Sugestões e regras do primeiro uso (ONB-01 a ONB-05). */
-import type { ActivityKind } from './ledger';
+import type { ActivityKind, ShopItemKind } from './ledger';
 import { LIMITS } from './limits';
 
 export interface ActivityPreset {
@@ -12,6 +12,7 @@ export interface ActivityPreset {
 }
 
 export interface ShopPreset {
+  kind: ShopItemKind;
   name: string;
   value: number;
   minutes: number;
@@ -54,6 +55,7 @@ export const ACTIVITY_PRESETS: readonly ActivityPreset[] = [
 ];
 
 const shop = (name: string, reais: number, minutes: number, selected: boolean): ShopPreset => ({
+  kind: 'timed',
   name,
   value: reais * 100,
   minutes,

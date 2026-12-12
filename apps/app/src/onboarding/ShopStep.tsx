@@ -36,7 +36,9 @@ export function ShopStep({ presets, onChange, onAdd, taken }: ShopStepProps) {
         <AddPreset
           withKind={false}
           taken={taken}
-          onAdd={({ name, value, minutes }) => onAdd({ name, value, minutes, selected: true })}
+          onAdd={({ name, value, minutes }) =>
+            onAdd({ kind: 'timed', name, value, minutes, selected: true })
+          }
         />
       </View>
     </>

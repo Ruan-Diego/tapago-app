@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { dayKey } from './days';
 import { LIMITS, MISSION_BONUS } from './limits';
 
 const name = z.string().min(1).max(LIMITS.nameMax);
@@ -11,8 +12,18 @@ const habitTarget = z.number().int().min(LIMITS.habitTargetMin).max(LIMITS.habit
 export const activityKindSchema = z.enum(['positive', 'negative']);
 export type ActivityKind = z.infer<typeof activityKindSchema>;
 
-/** Hábito diário (R13): meta de registros no dia e bônus ao completar. */
-export const habitSchema = z.object({ target: habitTarget, bonus: value });
+/** Horário do dia, como "08:30". */
+export const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+/**
+ * Hábito diário (R13): meta de registros no dia e bônus ao completar. Com lembretes ligados, um
+ * horário para cada vez do dia.
+ */
+export const habitSchema = z.object({
+  target: habitTarget,
+  bonus: value,
+  reminders: z.array(timeOfDaySchema).max(LIMITS.habitTargetMax).optional(),
+});
 export type Habit = z.infer<typeof habitSchema>;
 
 /** Sequência de uma positiva (R14): dias seguidos terminando em `lastDay`. */
@@ -37,23 +48,51 @@ export const activitySchema = z.object({
   streak: streakSchema.optional(),
   /** Só negativas: registros desde o último zeramento (R15). */
   penaltyCount: z.number().int().min(0).default(0),
+  /** Só negativas: o último zeramento. Desfazer um registro anterior a ele não mexe na contagem. */
+  penaltyResetAt: z.date().optional(),
 });
+
+/** `timed`: lazer com duração. `single`: recompensa avulsa, sem tempo (R20). */
+export const shopItemKindSchema = z.enum(['timed', 'single']);
+export type ShopItemKind = z.infer<typeof shopItemKindSchema>;
+
+/** Zero só onde não há tempo a contar. */
+const minutesOrNone = z.number().int().min(0).max(LIMITS.minutesMax);
 
 /** Documento `users/{uid}/shopItems/{id}`. */
-export const shopItemSchema = z.object({
-  name,
-  value,
-  minutes,
-  order: z.number(),
-  archived: z.boolean(),
-  createdAt: z.date(),
-});
+export const shopItemSchema = z
+  .object({
+    name,
+    value,
+    /** Ausente nos itens criados antes das recompensas avulsas. */
+    kind: shopItemKindSchema.default('timed'),
+    /** Zero só na recompensa avulsa. */
+    minutes: minutesOrNone,
+    order: z.number(),
+    archived: z.boolean(),
+    createdAt: z.date(),
+  })
+  .refine((item) => (item.kind === 'single') === (item.minutes === 0), {
+    path: ['minutes'],
+    message: 'Só a recompensa avulsa não tem tempo.',
+  });
 
-export const entryTypeSchema = z.enum(['earn', 'loss', 'purchase', 'use', 'reversal', 'bonus']);
+export const entryTypeSchema = z.enum([
+  'earn',
+  'loss',
+  'purchase',
+  'use',
+  'reversal',
+  'bonus',
+  'penalty',
+]);
 export type EntryType = z.infer<typeof entryTypeSchema>;
 
-/** O que se pode desfazer: um registro ou um bônus (R8). Compras não. */
-export const reversibleTypeSchema = z.enum(['earn', 'loss', 'bonus']);
+/** O que se pode desfazer: um registro, um bônus ou o desconto de uma tarefa (R8). Compras não. */
+export const reversibleTypeSchema = z.enum(['earn', 'loss', 'bonus', 'penalty']);
+
+const isReversible = (type: EntryType): type is z.infer<typeof reversibleTypeSchema> =>
+  reversibleTypeSchema.safeParse(type).success;
 
 export const bonusSourceSchema = z.enum(['habit', 'mission']);
 export type BonusSource = z.infer<typeof bonusSourceSchema>;
@@ -84,10 +123,19 @@ export const entrySchema = z
     refId: z.string().min(1),
     name,
     value,
-    /** Zero só no bônus, que não conta como tempo, e no estorno dele. */
-    minutes: z.number().int().min(0).max(LIMITS.minutesMax),
+    /** Zero no que não conta como tempo: bônus, desconto de tarefa, recompensa avulsa. */
+    minutes: minutesOrNone,
     at: z.date(),
     deviceId: z.string().min(1),
+    /**
+     * O dia em que conta, pela hora de início escolhida na época (R19). Ausente nos lançamentos
+     * antigos, de quando o dia sempre começava à meia-noite: use `entryDay`.
+     */
+    day: day.optional(),
+    /** Só no `earn` de uma tarefa do dia (R21): `refId` é a tarefa, não uma atividade. */
+    task: z.literal(true).optional(),
+    /** Só na compra de uma recompensa avulsa (R20): é por este campo que elas são listadas. */
+    redeemedAt: z.date().optional(),
     /** Só em estornos (R8): o lançamento desfeito e o tipo dele. */
     reverses: z.string().min(1).optional(),
     reversedType: reversibleTypeSchema.optional(),
@@ -102,8 +150,11 @@ export const entrySchema = z
     activities: missionActivities.optional(),
   })
   .refine(
-    (entry) => entry.type === 'reversal' || (entry.type === 'bonus') === (entry.minutes === 0),
-    { path: ['minutes'], message: 'Só o bônus não tem tempo.' },
+    (entry) =>
+      entry.type === 'reversal' ||
+      (entry.type === 'bonus' || entry.type === 'penalty' || entry.redeemedAt !== undefined) ===
+        (entry.minutes === 0),
+    { path: ['minutes'], message: 'Os minutos não combinam com o tipo do lançamento.' },
   )
   .refine((entry) => (entry.type === 'bonus') === (entry.source !== undefined), {
     path: ['source'],
@@ -191,9 +242,14 @@ export interface EntrySource {
   minutes: number;
 }
 
+/** O dia em que um lançamento conta (R19). */
+export function entryDay(entry: Pick<EntryData, 'at' | 'day'>, timeZone: string): string {
+  return entry.day ?? dayKey(entry.at, timeZone);
+}
+
 /** O lançamento guarda uma cópia do nome e do valor: mudar o preço não altera o passado (R2). */
 export function entryFrom(
-  type: Exclude<EntryType, 'reversal' | 'bonus'>,
+  type: Exclude<EntryType, 'reversal' | 'bonus' | 'penalty'>,
   source: EntrySource,
   at: Date,
   deviceId: string,
@@ -248,14 +304,12 @@ export function missionBonusEntry(
 }
 
 /**
- * O estorno de um registro ou de um bônus (R8): um lançamento novo que copia o desfeito e vale o
+ * O estorno de um registro, de um bônus ou de um desconto (R8): um lançamento novo que copia o desfeito e vale o
  * inverso. O original nunca é apagado.
  */
 export function reversalEntry(original: Entry, at: Date, deviceId: string): EntryData {
   const { type, refId, name, value, minutes, id } = original;
-  if (type !== 'earn' && type !== 'loss' && type !== 'bonus') {
-    throw new Error('Só registros e bônus podem ser desfeitos.');
-  }
+  if (!isReversible(type)) throw new Error('Este lançamento não pode ser desfeito.');
   return {
     type: 'reversal',
     reversedType: type,
@@ -296,6 +350,7 @@ export function signedValue(entry: EntryData, reversed?: EntryData): number {
     case 'bonus':
       return entry.value;
     case 'loss':
+    case 'penalty':
     case 'purchase':
       return -entry.value;
     case 'use':
@@ -329,6 +384,9 @@ export function dailyDelta(entry: EntryData, reversed?: EntryData): Partial<Dail
     case 'bonus':
       // Soma nos ganhos e na meta semanal, sem contar como registro nem como tempo.
       return { earned: entry.value };
+    case 'penalty':
+      // Desconta, mas não é um deslize registrado: o dia continua limpo e sem tempo perdido.
+      return { lost: entry.value };
     case 'purchase':
       // Item guardado não entra nas horas de lazer (R9).
       return { spent: entry.value, buyCount: 1 };

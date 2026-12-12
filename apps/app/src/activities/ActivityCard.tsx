@@ -34,6 +34,8 @@ interface ActivityCardProps {
   onRegister: (activity: Activity) => void;
   onEdit: (activity: Activity) => void;
   onResetPenalty: (activity: Activity) => void;
+  /** Na grade, os cartões de uma linha ficam da mesma altura. */
+  fill?: boolean;
 }
 
 /** Negativas se diferenciam pela forma: borda tracejada, botão de contorno e "−" (ACT-04). */
@@ -46,6 +48,7 @@ export const ActivityCard = memo(function ActivityCard({
   onRegister,
   onEdit,
   onResetPenalty,
+  fill = false,
 }: ActivityCardProps) {
   const negative = activity.kind === 'negative';
   // O que o próximo toque vai pagar ou cobrar (SEQ-02).
@@ -68,7 +71,9 @@ export const ActivityCard = memo(function ActivityCard({
   const streak = negative ? 0 : aliveStreak(activity.streak, today);
 
   return (
-    <View style={[styles.card, negative && styles.negative, done && styles.done]}>
+    <View
+      style={[styles.card, negative && styles.negative, done && styles.done, fill && styles.fill]}
+    >
       <View style={styles.main}>
         <PressableScale
           accessibilityRole="button"
@@ -159,6 +164,7 @@ const styles = StyleSheet.create({
   },
   negative: { borderStyle: 'dashed', borderColor: colors.graphite, backgroundColor: 'transparent' },
   done: { borderColor: colors.ink },
+  fill: { flexGrow: 1 },
   main: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   body: { flex: 1, minWidth: 0, minHeight: 56, justifyContent: 'center' },
   heading: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },

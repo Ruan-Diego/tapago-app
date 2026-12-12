@@ -33,7 +33,13 @@ const at = new Date('2026-11-26T15:00:00Z');
 const later = new Date('2026-11-26T18:00:00Z');
 /** O bônus é gravado 1 ms depois do registro. */
 const paidAt = new Date(at.getTime() + 1);
-const context = { uid: 'ana', at, deviceId: 'web-1', timeZone: 'America/Sao_Paulo' };
+const context = {
+  uid: 'ana',
+  at,
+  deviceId: 'web-1',
+  timeZone: 'America/Sao_Paulo',
+  dayStartHour: 0,
+};
 const pair: Mission['activities'] = [
   { id: 'a1', name: 'Louça' },
   { id: 'a2', name: 'Ler' },

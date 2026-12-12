@@ -11,6 +11,7 @@ import {
   paths,
   purchaseAndUseOps,
   purchaseOps,
+  redeemOps,
   updateShopItemOp,
   type ActionContext,
 } from './writes';
@@ -68,6 +69,11 @@ export const shopRepository = {
         inventoryId: backend.newId(paths.inventory(context.uid)),
       }),
     );
+  },
+
+  /** Resgatar uma recompensa avulsa (R20). */
+  redeem(context: ActionContext, item: ShopItem, balance: number): Purchase {
+    return purchase(context, item, balance, (entryId) => redeemOps(context, item, entryId));
   },
 
   /** Comprar e usar agora: já começa o timer (R4). */

@@ -8,8 +8,10 @@ import { Sidebar } from '@/navigation/Sidebar';
 import { TabBar } from '@/navigation/TabBar';
 import { SECTIONS } from '@/navigation/sections';
 import { useNotificationRoute } from '@/platform/useNotificationRoute';
+import { useHabitReminders } from '@/reminders/useHabitReminders';
 import { useReminderController } from '@/reminders/useReminderController';
 import { useSession } from '@/session/store';
+import { useTaskController } from '@/tasks/useTaskController';
 import { AlertBanner } from '@/timer/AlertBanner';
 import { useAndroidSurfaces } from '@/timer/useAndroidSurfaces';
 import { useTimerController } from '@/timer/useTimerController';
@@ -22,7 +24,9 @@ export default function AppLayout() {
   const loading = useSession((state) => state.profile === null && !state.profileError);
   useTimerController();
   useMissionController();
+  useTaskController();
   useReminderController();
+  useHabitReminders();
   useAndroidSurfaces();
   useNotificationRoute();
 

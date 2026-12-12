@@ -14,9 +14,8 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { useDock } from '@/navigation/dock';
 
-import { undoRegistration } from './actions';
 import { useToast } from './toast';
-import { dropExpired, useUndo } from './undo';
+import { dropExpired, runUndo, useUndo } from './undo';
 
 const DURATION_MS = 3000;
 
@@ -73,7 +72,7 @@ export function ToastHost() {
           <PressableScale
             accessibilityRole="button"
             accessibilityLabel={`Desfazer o registro de ${undo.name}`}
-            onPress={() => undoRegistration(undo)}
+            onPress={() => runUndo(undo)}
             style={styles.undo}
           >
             <Text style={styles.undoText}>Desfazer</Text>

@@ -2,26 +2,34 @@ import {
   MISSION_BONUS,
   dayKey,
   earnsHabitBonus,
+  entryDay,
   formatDuration,
   formatMoney,
   habitBonusId,
   isExpired,
   isMissionComplete,
+  isTaskLate,
   moveInOrder,
   nextCharge,
+  unchargedDays,
   undoPlan,
   usedMinutes,
   type Activity,
   type Entry,
   type InventoryItem,
   type Mission,
+  type Registration,
   type Session,
   type ShopItem,
+  type Task,
+  type UndoPlan,
+  type UndoState,
 } from '@tapago/core';
 import {
   activitiesRepository,
   missionsRepository,
   shopRepository,
+  tasksRepository,
   timerRepository,
   type ActionContext,
 } from '@tapago/data';
@@ -35,17 +43,27 @@ import { buildReceipt, type Receipt } from '@/shop/receipt';
 
 import { useLedger } from './store';
 import { showToast } from './toast';
-import { offerUndo, takeUndo, type PendingUndo } from './undo';
+import { offerUndo } from './undo';
 
 /** Um toque duplo em "Começar" não pode disparar duas escritas antes de a tela atualizar. */
 const START_COOLDOWN_MS = 1000;
 let lastStart = 0;
 
-function actionContext(): ActionContext | null {
+export function actionContext(): ActionContext | null {
   const { user, profile } = useSession.getState();
   if (!user || !profile) return null;
-  return { uid: user.uid, at: new Date(), deviceId: deviceId(), timeZone: profile.timezone };
+  return {
+    uid: user.uid,
+    at: new Date(),
+    deviceId: deviceId(),
+    timeZone: profile.timezone,
+    dayStartHour: profile.dayStartHour,
+  };
 }
+
+/** O dia em que a ação conta (R19). */
+export const actionDay = ({ at, timeZone, dayStartHour }: ActionContext) =>
+  dayKey(at, timeZone, dayStartHour);
 
 /**
  * A tela não espera a escrita: o cache local atualiza na hora, também sem internet. Só uma
@@ -73,7 +91,7 @@ function habitBonusFor(context: ActionContext, activity: Activity): (() => Entry
   const { habit } = activity;
   const { dailies } = useLedger.getState();
   if (!habit || !dailies) return null;
-  const today = dayKey(context.at, context.timeZone);
+  const today = actionDay(context);
   const daily = dailies.find((candidate) => candidate.date === today);
   const reversals = daily?.undone[activity.id] ?? 0;
   const id = habitBonusId(activity.id, today, reversals);
@@ -153,7 +171,7 @@ function payMission(context: ActionContext, mission: Mission): Entry | null {
 export function payPendingMission(mission: Mission) {
   const context = actionContext();
   // Missão de um dia que já virou expira (R18).
-  if (!context || dayKey(context.at, context.timeZone) !== mission.date) return;
+  if (!context || actionDay(context) !== mission.date) return;
   if (!payMission(context, mission)) return;
   const names = mission.activities.map(({ name }) => name).join(' + ');
   showToast(`Missão cumprida! ${names}.`, `+${formatMoney(MISSION_BONUS)}`);
@@ -166,7 +184,7 @@ export function payPendingMission(mission: Mission) {
 function missionCompletedBy(context: ActionContext, activity: Activity): Mission | null {
   const { missions, dailies } = useLedger.getState();
   if (!missions || !dailies) return null;
-  const today = dayKey(context.at, context.timeZone);
+  const today = actionDay(context);
   const mission = missions.missions.find((candidate) => candidate.date === today);
   if (!mission || mission.completedAt) return null;
   if (!mission.activities.some(({ id }) => id === activity.id)) return null;
@@ -182,7 +200,7 @@ export function registerActivity(tapped: Activity) {
   // A versão mais nova: um segundo toque pode chegar antes de o cartão ser redesenhado.
   const activity =
     useLedger.getState().activities?.find((candidate) => candidate.id === tapped.id) ?? tapped;
-  const { value } = nextCharge(activity, dayKey(context.at, context.timeZone));
+  const { value } = nextCharge(activity, actionDay(context));
   const payHabit = habitBonusFor(context, activity);
   const mission = missionCompletedBy(context, activity);
   const { entry, write } = activitiesRepository.register(context, activity);
@@ -205,31 +223,45 @@ export function registerActivity(tapped: Activity) {
     text = `${title} ${activity.name}: ${formatMoney(value)} + ${formatMoney(bonus)} de bônus.`;
     amount = `+${formatMoney(value + bonus)}`;
   }
-  offerUndo(
-    { entry, previousStreak: activity.streak, bonuses },
-    { text, amount, name: activity.name },
-  );
+  offerUndo({
+    id: entry.id,
+    revert: () => undoRegistration({ entry, bonuses }),
+    text,
+    amount,
+    name: activity.name,
+  });
+}
+
+/** O que os listeners sabem do dia do registro: basta para desfazer o que acabou de acontecer. */
+function liveUndoState({ entry }: Registration, context: ActionContext): UndoState | null {
+  const { activities, dailies, missions } = useLedger.getState();
+  const activity = activities?.find((candidate) => candidate.id === entry.refId);
+  if (!activity) return null;
+  const date = entryDay(entry, context.timeZone);
+  return {
+    activity,
+    daily: dailies?.find((daily) => daily.date === date),
+    mission: missions?.missions.find((mission) => mission.date === date),
+    timeZone: context.timeZone,
+  };
+}
+
+/** Desfazer pelo aviso, logo depois do registro (ACT-05). */
+function undoRegistration(registration: Registration) {
+  const context = actionContext();
+  const state = context && liveUndoState(registration, context);
+  if (context && state) revertRegistration(context, registration, undoPlan(registration, state));
 }
 
 /**
  * Desfazer um registro (R8): estorna o lançamento e os bônus que deixaram de valer, e volta a
  * sequência ou a escalada. Nada é apagado.
  */
-export function undoRegistration({ id, registration }: PendingUndo) {
-  const context = actionContext();
-  const { activities, dailies, missions } = useLedger.getState();
-  // Sai da fila antes de gravar: um toque duplo não estorna duas vezes.
-  if (!context || !takeUndo(id)) return;
-  const { entry } = registration;
-  const activity = activities?.find((candidate) => candidate.id === entry.refId);
-  if (!activity) return;
-  const date = dayKey(entry.at, context.timeZone);
-  const plan = undoPlan(registration, {
-    activity,
-    daily: dailies?.find((daily) => daily.date === date),
-    mission: missions?.missions.find((mission) => mission.date === date),
-    timeZone: context.timeZone,
-  });
+export function revertRegistration(
+  context: ActionContext,
+  { entry }: Registration,
+  plan: UndoPlan,
+) {
   save(activitiesRepository.undo(context, entry, plan));
   for (const bonus of plan.bonuses) {
     // Se outro aparelho já tinha estornado (ou o pagamento foi recusado), não há o que avisar.
@@ -239,9 +271,127 @@ export function undoRegistration({ id, registration }: PendingUndo) {
   }
   showToast(
     plan.bonuses.length > 0
-      ? `${activity.name} — desfeito, com o bônus.`
-      : `${activity.name} — desfeito.`,
+      ? `${entry.name} — desfeito, com o bônus.`
+      : `${entry.name} — desfeito.`,
   );
+}
+
+/**
+ * Escritas das tarefas já pedidas com o app aberto, para não repetir as recusadas (outro aparelho
+ * chegou antes) nem aceitar um toque duplo.
+ */
+const requestedTasks = new Set<string>();
+
+const closingKey = (id: string) => `fechar:${id}`;
+
+/** Descontar os dias que passaram sem a tarefa feita. Devolve quantos foram pedidos agora. */
+function chargeMissedDays(context: ActionContext, task: Task): number {
+  const missed = unchargedDays(task, actionDay(context)).filter((day) => {
+    const key = `descontar:${context.uid}:${task.id}:${day}`;
+    if (requestedTasks.has(key)) return false;
+    requestedTasks.add(key);
+    return true;
+  });
+  for (const day of missed) {
+    tasksRepository.charge(context, task, day).catch((error: unknown) => {
+      if (isDenied(error)) {
+        console.warn('A tarefa já tinha mudado em outro aparelho.', error);
+        return;
+      }
+      requestedTasks.delete(`descontar:${context.uid}:${task.id}:${day}`);
+      reportError('Falha ao descontar a tarefa.', error);
+    });
+  }
+  return missed.length;
+}
+
+/** Na virada do dia ou ao abrir o app: o desconto de cada dia que passou (R21). */
+export function chargeOverdueTasks(tasks: readonly Task[]) {
+  const context = actionContext();
+  if (!context) return;
+  const charged = tasks
+    .map((task) => ({ task, days: chargeMissedDays(context, task) }))
+    .filter(({ days }) => days > 0);
+  const [first] = charged;
+  if (!first) return;
+  const total = charged.reduce((sum, { task, days }) => sum + task.value * days, 0);
+  const times = charged.reduce((sum, { days }) => sum + days, 0);
+  const detail = times === 1 ? 'não foi feita no dia.' : `${first.days} dias sem fazer.`;
+  showToast(
+    charged.length === 1
+      ? `${first.task.name} — ${detail}`
+      : `${charged.length} tarefas do dia não foram feitas.`,
+    `−${formatMoney(total)}`,
+  );
+}
+
+/** Concluir uma tarefa: no dia, paga; com atraso, só para de descontar (R21). */
+export function completeTask(task: Task) {
+  const context = actionContext();
+  if (!context || requestedTasks.has(closingKey(task.id))) return;
+  requestedTasks.add(closingKey(task.id));
+  const release = () => requestedTasks.delete(closingKey(task.id));
+
+  if (isTaskLate(task, actionDay(context)) || task.chargedThrough) {
+    closeTask(context, task, 'late').catch(release);
+    showToast(`${task.name} — feita com atraso. Não desconta mais.`);
+    return;
+  }
+  const { entry, write } = tasksRepository.complete(context, task);
+  write.catch(release);
+  save(write);
+  offerUndo({
+    id: entry.id,
+    revert: () => undoTask(entry),
+    text: `${task.name} — feito.`,
+    amount: `+${formatMoney(task.value)}`,
+    name: task.name,
+  });
+}
+
+/** Fechar sem pagar. O que passou até aqui ainda é descontado. */
+function closeTask(context: ActionContext, task: Task, status: 'late' | 'dropped'): Promise<void> {
+  chargeMissedDays(context, task);
+  const write = tasksRepository.close(context.uid, task.id, status);
+  save(write);
+  return write;
+}
+
+/** Excluir a tarefa, com confirmação: some da lista e para de descontar. */
+export async function dropTask(task: Task): Promise<boolean> {
+  const asked = actionContext();
+  if (!asked) return false;
+  const late = isTaskLate(task, actionDay(asked));
+  const proceed = await confirm({
+    title: `Excluir "${task.name}"?`,
+    message: late
+      ? 'Ela para de descontar. O que já foi descontado continua no Histórico, onde dá para desfazer.'
+      : 'Ela sai da lista de hoje, sem ganhar nem perder nada.',
+    confirmLabel: 'Excluir',
+  });
+  const context = actionContext();
+  if (!proceed || !context || requestedTasks.has(closingKey(task.id))) return false;
+  requestedTasks.add(closingKey(task.id));
+  closeTask(context, task, 'dropped').catch(() => requestedTasks.delete(closingKey(task.id)));
+  showToast(`${task.name} — excluída.`);
+  return true;
+}
+
+/** Desfazer uma tarefa feita: no mesmo dia, ela volta para a lista. */
+export function undoTask(entry: Entry) {
+  const context = actionContext();
+  if (!context) return;
+  requestedTasks.delete(closingKey(entry.refId));
+  save(tasksRepository.undo(context, entry));
+  showToast(`${entry.name} — desfeito.`);
+}
+
+/** Devolver o desconto de um dia. */
+export function undoPenalty(entry: Entry) {
+  const context = actionContext();
+  if (!context) return;
+  save(tasksRepository.undoPenalty(context, entry));
+  showToast(`${entry.name} — desconto devolvido.`, `+${formatMoney(entry.value)}`);
 }
 
 /** Zerar o custo de uma negativa: só o usuário zera, e com confirmação (R15, SEQ-04). */
@@ -290,6 +440,16 @@ export function buyItem(item: ShopItem, useNow: boolean): Receipt | null {
     timeZone: context.timeZone,
     useNow,
   });
+}
+
+/** Resgatar uma recompensa avulsa (R20). Devolve o recibo, ou `null` se nada foi resgatado. */
+export function redeemItem(item: ShopItem): Receipt | null {
+  const context = actionContext();
+  const balance = useSession.getState().profile?.balance;
+  if (!context || balance === undefined || balance < item.value) return null;
+  const { entryId, write } = shopRepository.redeem(context, item, balance);
+  save(write);
+  return buildReceipt({ entryId, item, balance, at: context.at, timeZone: context.timeZone });
 }
 
 /** Começar um item guardado (INV-02). */

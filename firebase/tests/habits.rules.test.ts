@@ -37,7 +37,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 let env: RulesTestEnvironment;
 
 const at = new Date('2026-11-26T15:00:00Z');
-const context = { uid: 'ana', at, deviceId: 'web-1', timeZone: 'America/Sao_Paulo' };
+const context = {
+  uid: 'ana',
+  at,
+  deviceId: 'web-1',
+  timeZone: 'America/Sao_Paulo',
+  dayStartHour: 0,
+};
 const tomorrow = { ...context, at: new Date('2026-11-27T15:00:00Z') };
 const habit: Habit = { target: 3, bonus: 5000 };
 
@@ -127,6 +133,29 @@ async function activity(db: Firestore, id: string): Promise<Activity> {
   return { ...activitySchema.parse(await read(db, `users/ana/activities/${id}`)), id };
 }
 
+describe('lembretes do hábito (HAB-04)', () => {
+  const save = (reminders: unknown, target = 3) =>
+    updateDoc(doc(as('ana'), 'users/ana/activities/a1'), {
+      habit: { target, bonus: 5000, reminders },
+    });
+
+  it('aceita um horário por vez do dia', async () => {
+    await assertSucceeds(save(['08:00', '14:30', '21:00']));
+    const twenty = Array.from({ length: 20 }, (_, i) => `${String(i).padStart(2, '0')}:30`);
+    await assertSucceeds(save(twenty, 20));
+  });
+
+  it.each([
+    ['nenhum', []],
+    ['mais que a meta', ['08:00', '09:00', '10:00', '11:00']],
+    ['horário que não existe', ['24:00']],
+    ['outro formato', ['8h']],
+    ['um texto só', '08:00'],
+  ])('recusa %s', async (_label, reminders) => {
+    await assertFails(save(reminders));
+  });
+});
+
 describe('registrar com sequência e escalada', () => {
   it('sobe o valor da positiva a cada dia (R14)', async () => {
     const db = as('ana');
@@ -152,7 +181,7 @@ describe('registrar com sequência e escalada', () => {
     expect(await read(db, 'users/ana')).toMatchObject({ balance: -(7000 + 14_000 + 21_000) });
     expect((await activity(db, 'n1')).penaltyCount).toBe(3);
 
-    await assertSucceeds(commit(db, [resetPenaltyOp('ana', 'n1')]));
+    await assertSucceeds(commit(db, [resetPenaltyOp('ana', 'n1', at)]));
     await assertSucceeds(commit(db, registerActivityOps(context, await activity(db, 'n1'), 'e4')));
     expect(await read(db, 'users/ana/entries/e4')).toMatchObject({ value: 7000, level: 1 });
     // O histórico não muda.
@@ -238,7 +267,7 @@ describe('bônus do hábito', () => {
       habit,
     };
     await assertFails(commit(db, habitBonusOps(context, target)));
-    await assertFails(commit(db, [resetPenaltyOp('ana', 'n1')]));
+    await assertFails(commit(db, [resetPenaltyOp('ana', 'n1', at)]));
     await assertFails(writeBonus(db, bonusDoc));
   });
 

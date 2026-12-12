@@ -19,9 +19,9 @@ function leisureSentence({ posMin, leisureMin }: DailyTotals): string {
 }
 
 function lossSentence({ lost, earned }: DailyTotals): string {
-  if (lost <= 0) return 'Nenhum deslize no período. Bonito.';
+  if (lost <= 0) return 'Nada perdido no período. Bonito.';
   const share = earned > 0 ? ` — ${Math.round((lost / earned) * 100)}% do que você ganhou` : '';
-  return `Deslizes custaram ${formatMoney(lost)}${share}.`;
+  return `Você perdeu ${formatMoney(lost)}${share}.`;
 }
 
 /** Divisão do tempo: bom × lazer × ruim (HIST-03). */
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.track,
   },
-  good: { backgroundColor: colors.surfaceInk },
+  good: { backgroundColor: colors.progress },
   leisure: { backgroundColor: colors.leisure },
   legend: {
     flexDirection: 'row',

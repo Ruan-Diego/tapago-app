@@ -1,8 +1,9 @@
 /**
- * Android: resumo semanal (NOTIF-04) e lembrete diário, como notificações locais que se repetem.
+ * Android: resumo semanal (NOTIF-04), lembrete diário e lembretes dos hábitos (HAB-04), como
+ * notificações locais.
  * Sem servidor (plano Spark): cada celular agenda as próprias, a partir das preferências do Perfil.
  */
-import type { UserProfile } from '@tapago/core';
+import { HABIT_REMINDER_PREFIX, type HabitReminder, type UserProfile } from '@tapago/core';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 
@@ -69,11 +70,44 @@ async function sync({ weekly, daily, dailyHour }: ReminderPrefs) {
 let queue: Promise<void> = Promise.resolve();
 
 /** Uma sincronização por vez, na ordem das mudanças. */
-export function syncReminders(prefs: ReminderPrefs): Promise<void> {
-  queue = queue
-    .then(() => sync(prefs))
-    .catch((error: unknown) => {
-      console.warn('Não foi possível agendar os lembretes.', error);
-    });
+function enqueue(task: () => Promise<void>): Promise<void> {
+  queue = queue.then(task).catch((error: unknown) => {
+    console.warn('Não foi possível agendar os lembretes.', error);
+  });
   return queue;
+}
+
+export function syncReminders(prefs: ReminderPrefs): Promise<void> {
+  return enqueue(() => sync(prefs));
+}
+
+/** Troca todos os lembretes de hábito deste aparelho pelos de `reminders`. */
+export function syncHabitReminders(reminders: readonly HabitReminder[]): Promise<void> {
+  return enqueue(async () => {
+    await ensureChannel();
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    for (const { identifier } of scheduled) {
+      if (!identifier.startsWith(HABIT_REMINDER_PREFIX)) continue;
+      await Notifications.cancelScheduledNotificationAsync(identifier);
+    }
+    for (const { id, title, body, trigger } of reminders) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: id,
+        content: { title, body, data: { url: '/' } },
+        trigger:
+          trigger.type === 'daily'
+            ? {
+                type: Notifications.SchedulableTriggerInputTypes.DAILY,
+                hour: trigger.hour,
+                minute: trigger.minute,
+                channelId: CHANNEL_ID,
+              }
+            : {
+                type: Notifications.SchedulableTriggerInputTypes.DATE,
+                date: trigger.date,
+                channelId: CHANNEL_ID,
+              },
+      });
+    }
+  });
 }
